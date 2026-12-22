@@ -6,7 +6,7 @@ import { WorldTiles, type TilesStatus } from '@/components/tiles/WorldTiles';
 import { HAS_3D_TILES } from '@/lib/config/tiles';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useGame } from '@/store/gameStore';
-import { Globe } from './Globe';
+import { Globe, SUN } from './Globe';
 import { Stars } from './Stars';
 import { FireLayer } from './FireLayer';
 import { FireEntities } from './FireEntities';
@@ -16,6 +16,7 @@ import { Drones } from './Drones';
 import { Trajectories } from './Trajectories';
 import { CameraRig } from './CameraRig';
 import { FeedMarkers } from './FeedMarkers';
+import { GlobePipeline } from '@/components/render/GlobePipeline';
 
 /** Drives the simulation clock from the render loop. */
 function Simulation() {
@@ -44,13 +45,14 @@ export function GlobeScene() {
     <Canvas
       className="absolute inset-0"
       camera={{ position: [0, 1.2, 3.2], fov: 42, near: 0.001, far: 200 }}
-      gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
+      gl={{ antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false }}
+      flat
       dpr={[1, 1.75]}
       onPointerMissed={() => useGame.getState().select(null)}
     >
       <color attach="background" args={['#020509']} />
-      <ambientLight intensity={0.3} />
-      <directionalLight position={[5, 3, 4]} intensity={1.1} color="#dfefff" />
+      <ambientLight intensity={0.35} />
+      <directionalLight position={SUN.toArray()} intensity={1.5} color="#fff1dc" />
       <directionalLight position={[-4, -2, -3]} intensity={0.25} color="#5ef2ff" />
       <Stars />
       <GlobeTilesContext.Provider value={active ? tiles : null}>
@@ -67,6 +69,7 @@ export function GlobeScene() {
       </GlobeTilesContext.Provider>
       <CameraRig />
       <Simulation />
+      <GlobePipeline />
     </Canvas>
   );
 }

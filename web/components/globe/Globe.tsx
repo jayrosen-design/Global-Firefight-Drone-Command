@@ -1,6 +1,6 @@
 'use client';
 import { useMemo } from 'react';
-import { BackSide, Color, Ray, Vector3 } from 'three';
+import { BackSide, Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Ray, Vector3 } from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { GLOBE_RADIUS, vector3ToLatLon } from '@/lib/geo/wgs84';
 import { buildEarthTexture } from '@/lib/geo/earthTexture';
@@ -10,22 +10,44 @@ import { isDrag } from '@/lib/geo/clicks';
 import { haversineKm } from '@/lib/geo/wgs84';
 import { clickFire } from './FireEntities';
 
+/** Sun over the globe: lights the tiles, the limb and the far haze from the same side. */
+export const SUN = new Vector3(5, 3, 4).normalize();
+
 const ATMO_VERT = /* glsl */ `
-varying vec3 vNormal;
-varying vec3 vView;
+varying vec3 vWorld;
 void main() {
-  vNormal = normalize(normalMatrix * normal);
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vView = normalize(-mv.xyz);
-  gl_Position = projectionMatrix * mv;
+  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
+/**
+ * Air glow from the closest approach of each view ray to the planet: dense and white-blue
+ * at the limb, thinning to deep blue, warm where the sun grazes the terminator.
+ */
 const ATMO_FRAG = /* glsl */ `
-uniform vec3 uColor;
-varying vec3 vNormal;
-varying vec3 vView;
+uniform vec3 uSun;
+uniform float uOver;   // 1 = haze over the disc, 0 = halo beyond it
+varying vec3 vWorld;
 void main() {
-  float rim = pow(1.0 - abs(dot(vNormal, vView)), 3.2);
-  gl_FragColor = vec4(uColor, rim * 0.85);
+  vec3 d = normalize(vWorld - cameraPosition);
+  float along = -dot(cameraPosition, d);
+  vec3 p = cameraPosition + d * max(along, 0.0);
+  float h = length(p) - 1.0;
+  vec3 n = uOver > 0.5 ? normalize(vWorld) : normalize(p);
+  float sun = dot(n, uSun);
+  float day = smoothstep(-0.28, 0.45, sun);
+  float dusk = exp(-pow((sun + 0.02) / 0.16, 2.0));
+  vec3 blue = mix(vec3(0.02, 0.07, 0.20), vec3(0.16, 0.46, 1.0), day);
+  vec3 col = blue + vec3(1.0, 0.34, 0.10) * dusk * 0.55;
+  float a;
+  if (uOver > 0.5) {
+    float rim = 1.0 - max(dot(n, -d), 0.0);
+    a = pow(rim, 3.4) * (0.35 + 0.75 * day);
+    col = mix(col, vec3(0.62, 0.82, 1.0), pow(rim, 9.0) * day * 0.7);
+  } else {
+    a = exp(-max(h, 0.0) * 62.0) * 0.95 + exp(-max(h, 0.0) * 19.0) * 0.30;
+    a *= 0.22 + 0.9 * day;
+  }
+  gl_FragColor = vec4(col * a * 1.5, a * (uOver > 0.5 ? 0.85 : 0.0));
 }`;
 
 /**
@@ -47,7 +69,8 @@ function hitSphere(ray: Ray, r: number, out: Vector3): Vector3 | null {
 
 export function Globe({ tilesActive = false }: { tilesActive?: boolean }) {
   const texture = useMemo(() => buildEarthTexture(), []);
-  const atmoUniforms = useMemo(() => ({ uColor: { value: new Color('#1f8fd8') } }), []);
+  const over = useMemo(() => ({ uSun: { value: SUN }, uOver: { value: 1 } }), []);
+  const halo = useMemo(() => ({ uSun: { value: SUN }, uOver: { value: 0 } }), []);
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -80,15 +103,15 @@ export function Globe({ tilesActive = false }: { tilesActive?: boolean }) {
         <meshStandardMaterial map={texture} roughness={0.85} metalness={0.05} emissive={new Color('#06141f')} emissiveIntensity={0.5} />
       </mesh>
       {!tilesActive && <TileBasemap />}
-      {/* Inner rim glow */}
-      <mesh scale={1.004}>
-        <sphereGeometry args={[GLOBE_RADIUS, 96, 64]} />
-        <shaderMaterial vertexShader={ATMO_VERT} fragmentShader={ATMO_FRAG} uniforms={atmoUniforms} transparent depthWrite={false} />
+      {/* Haze over the disc */}
+      <mesh scale={1.0035} raycast={() => null}>
+        <sphereGeometry args={[GLOBE_RADIUS, 128, 80]} />
+        <shaderMaterial vertexShader={ATMO_VERT} fragmentShader={ATMO_FRAG} uniforms={over} transparent depthWrite={false} blending={CustomBlending} blendSrc={OneFactor} blendDst={OneMinusSrcAlphaFactor} />
       </mesh>
-      {/* Outer atmosphere halo */}
-      <mesh scale={1.06}>
+      {/* Halo beyond the limb */}
+      <mesh scale={1.17} raycast={() => null}>
         <sphereGeometry args={[GLOBE_RADIUS, 96, 64]} />
-        <shaderMaterial vertexShader={ATMO_VERT} fragmentShader={ATMO_FRAG} uniforms={atmoUniforms} transparent depthWrite={false} side={BackSide} />
+        <shaderMaterial vertexShader={ATMO_VERT} fragmentShader={ATMO_FRAG} uniforms={halo} transparent depthWrite={false} side={BackSide} blending={CustomBlending} blendSrc={OneFactor} blendDst={OneMinusSrcAlphaFactor} />
       </mesh>
     </group>
   );

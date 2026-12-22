@@ -1,34 +1,12 @@
 'use client';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import {
-  BufferAttribute, BufferGeometry, Color, DepthTexture, HalfFloatType, LinearFilter, Mesh, NearestFilter, NoBlending, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, UnsignedIntType,
-  Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type IUniform, AdditiveBlending,
-} from 'three';
-import { COMPOSITE, DOWN, FINAL, FS_VERT, RAYS, SMOOTH, UP } from '@/lib/render/pipelineShaders';
+import { Color, DepthTexture, HalfFloatType, LinearFilter, NearestFilter, type PerspectiveCamera, type Scene, UnsignedIntType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { COMPOSITE, FINAL, RAYS, SMOOTH } from '@/lib/render/pipelineShaders';
+import { Bloom, hdrTarget, Pass } from '@/lib/render/passes';
 import { useQuality, type Quality } from '@/lib/render/quality';
 import { MAX_FRONTS, useWorld, type World } from '@/components/world/World';
 import type { volumeUniforms } from '@/components/world/Smoke';
-
-const triangle = (() => {
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  return g;
-})();
-
-class Pass {
-  readonly scene = new Scene();
-  readonly material: ShaderMaterial;
-  constructor(fragmentShader: string, uniforms: Record<string, IUniform>, additive = false) {
-    this.material = new ShaderMaterial({ vertexShader: FS_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: additive ? AdditiveBlending : NoBlending, transparent: additive });
-    const mesh = new Mesh(triangle, this.material);
-    mesh.frustumCulled = false;
-    this.scene.add(mesh);
-  }
-}
-
-const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const target = (w: number, h: number) => new WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
 
 /** Shake, flash and other one-shot camera feedback that the final pass renders. */
 export interface PipelineFx {
@@ -45,7 +23,6 @@ class Renderer {
   private rays!: WebGLRenderTarget;
   private smokeSoft!: WebGLRenderTarget;
   private raysSoft!: WebGLRenderTarget;
-  private mips: WebGLRenderTarget[] = [];
   private size = new Vector2(0, 0);
   private readonly v = new Vector3();
   private readonly v4 = new Vector4();
@@ -53,8 +30,7 @@ class Renderer {
   private readonly composite: Pass;
   private readonly raysPass: Pass;
   private readonly smooth: Pass;
-  private readonly down: Pass;
-  private readonly up: Pass;
+  private readonly bloom: Bloom;
   private readonly final: Pass;
 
   constructor(private readonly world: World, private readonly q: Quality, private readonly volume: ReturnType<typeof volumeUniforms>, private readonly fx: PipelineFx) {
@@ -65,8 +41,7 @@ class Renderer {
     });
     this.raysPass = new Pass(RAYS, { tColor: { value: null }, tDepth: { value: null }, uSun: { value: new Vector3() } });
     this.smooth = new Pass(SMOOTH, { tColor: { value: null }, tDepth: { value: null }, uPx: { value: new Vector2() }, uNearFar: volume.uNearFar });
-    this.down = new Pass(DOWN, { tColor: { value: null }, uPx: { value: new Vector2() }, uFirst: { value: 0 } });
-    this.up = new Pass(UP, { tColor: { value: null }, uPx: { value: new Vector2() }, uGain: { value: 1 } }, true);
+    this.bloom = new Bloom(q.bloomLevels);
     this.final = new Pass(FINAL, {
       tColor: { value: null }, tBloom: { value: null }, tRays: { value: null }, tDepth: { value: null }, uTime: u.uTime, uExposure: { value: world.atmosphere.exposure }, uVision: u.uVision, uAspect: { value: 1 }, uFxaa: { value: q.msaa ? 0 : 1 },
       uPunch: { value: 0 }, uPx: { value: new Vector2() }, uInvView: { value: null }, uInvProj: { value: null }, uCam: { value: new Vector3() }, uScan: { value: fx.scan }, uElev: { value: new Vector2(-70, 330) }, uNearFar: volume.uNearFar,
@@ -80,13 +55,12 @@ class Renderer {
     this.scene = new WebGLRenderTarget(w, h, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, samples: this.q.msaa });
     this.scene.depthTexture = new DepthTexture(w, h, UnsignedIntType);
     this.scene.depthTexture.minFilter = this.scene.depthTexture.magFilter = NearestFilter;
-    this.smoke = target(Math.round(w * this.q.smokeScale), Math.round(h * this.q.smokeScale));
-    this.comp = target(w, h);
-    this.smokeSoft = target(this.smoke.width, this.smoke.height);
-    this.rays = target(Math.round(w / 4), Math.round(h / 4));
-    this.raysSoft = target(this.rays.width, this.rays.height);
-    let mw = w >> 1, mh = h >> 1;
-    for (let i = 0; i < this.q.bloomLevels && mw > 4 && mh > 4; i++, mw >>= 1, mh >>= 1) this.mips.push(target(mw, mh));
+    this.smoke = hdrTarget(Math.round(w * this.q.smokeScale), Math.round(h * this.q.smokeScale));
+    this.comp = hdrTarget(w, h);
+    this.smokeSoft = hdrTarget(this.smoke.width, this.smoke.height);
+    this.rays = hdrTarget(Math.round(w / 4), Math.round(h / 4));
+    this.raysSoft = hdrTarget(this.rays.width, this.rays.height);
+    this.bloom.resize(w, h);
   }
 
   private filter(gl: WebGLRenderer, from: WebGLRenderTarget, to: WebGLRenderTarget) {
@@ -94,12 +68,7 @@ class Renderer {
     s.tColor.value = from.texture;
     s.tDepth.value = this.scene.depthTexture;
     s.uPx.value.set(1 / from.width, 1 / from.height);
-    this.draw(gl, this.smooth, to);
-  }
-
-  private draw(gl: WebGLRenderer, pass: Pass, out: WebGLRenderTarget | null) {
-    gl.setRenderTarget(out);
-    gl.render(pass.scene, flat);
+    this.smooth.draw(gl, to);
   }
 
   render(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, cssW: number, cssH: number, scale: number) {
@@ -132,7 +101,7 @@ class Renderer {
     c.uAspect.value = aspect;
     c.uShimmer.value = vision > 1.5 ? 0 : 1;
     this.projectHeat(camera, c.uHeat.value as Vector4[]);
-    this.draw(gl, this.composite, this.comp);
+    this.composite.draw(gl, this.comp);
 
     const f = this.final.material.uniforms;
     if (this.q.godrays && vision < 0.5) {
@@ -145,7 +114,7 @@ class Renderer {
       r.tColor.value = this.comp.texture;
       r.tDepth.value = this.scene.depthTexture;
       if (vis > 0) {
-        this.draw(gl, this.raysPass, this.rays);
+        this.raysPass.draw(gl, this.rays);
         this.filter(gl, this.rays, this.raysSoft);
       } else {
         gl.setRenderTarget(this.raysSoft);
@@ -153,29 +122,10 @@ class Renderer {
       }
     }
 
-    if (vision < 1.5) {
-      const d = this.down.material.uniforms, u = this.up.material.uniforms;
-      let src = this.comp;
-      this.mips.forEach((m, i) => {
-        d.tColor.value = src.texture;
-        d.uPx.value.set(1 / src.width, 1 / src.height);
-        d.uFirst.value = i === 0 ? 1 : 0;
-        this.draw(gl, this.down, m);
-        src = m;
-      });
-      gl.autoClear = false;
-      for (let i = this.mips.length - 1; i > 0; i--) {
-        const m = this.mips[i];
-        u.tColor.value = m.texture;
-        u.uPx.value.set(1 / m.width, 1 / m.height);
-        u.uGain.value = 0.82;
-        this.draw(gl, this.up, this.mips[i - 1]);
-      }
-      gl.autoClear = true;
-    }
+    if (vision < 1.5) this.bloom.render(gl, this.comp);
 
     f.tColor.value = this.comp.texture;
-    f.tBloom.value = this.mips[0].texture;
+    f.tBloom.value = this.bloom.texture;
     f.tRays.value = this.raysSoft.texture;
     f.tDepth.value = this.scene.depthTexture;
     f.uAspect.value = aspect;
@@ -185,7 +135,7 @@ class Renderer {
     f.uCam.value.copy(camera.position);
     f.uPunch.value = this.fx.punch;
     if (world.real) f.uElev.value.x = world.field.at(0, 0) - 110;
-    this.draw(gl, this.final, null);
+    this.final.draw(gl, null);
     if (world.overlay.children.length) {
       gl.autoClear = false;
       gl.render(world.overlay, camera);
@@ -210,13 +160,13 @@ class Renderer {
   private disposeTargets() {
     if (!this.scene) return;
     this.scene.depthTexture?.dispose();
-    for (const t of [this.scene, this.smoke, this.smokeSoft, this.comp, this.rays, this.raysSoft, ...this.mips]) t.dispose();
-    this.mips = [];
+    for (const t of [this.scene, this.smoke, this.smokeSoft, this.comp, this.rays, this.raysSoft]) t.dispose();
   }
 
   dispose() {
     this.disposeTargets();
-    for (const p of [this.composite, this.raysPass, this.smooth, this.down, this.up, this.final]) p.material.dispose();
+    this.bloom.dispose();
+    for (const p of [this.composite, this.raysPass, this.smooth, this.final]) p.material.dispose();
   }
 }
 

@@ -3,6 +3,15 @@ export const FS_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+const TONEMAP = /* glsl */ `
+// Stephen Hill's fit of the ACES film curve.
+vec3 aces(vec3 c) {
+  c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
+  c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+  return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
+}
+vec3 srgb(vec3 c) { return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }`;
+
 const LINEAR_Z = /* glsl */ `
 uniform vec2 uNearFar;
 float viewZ(float d) { float z = d * 2.0 - 1.0; return 2.0 * uNearFar.x * uNearFar.y / (uNearFar.y + uNearFar.x - z * (uNearFar.y - uNearFar.x)); }`;
@@ -129,13 +138,7 @@ uniform vec3 uCam, uScan;    // camera, lidar emitter
 uniform vec2 uElev;          // lidar ramp: base, range
 ${LINEAR_Z}
 
-// Stephen Hill's fit of the ACES film curve.
-vec3 aces(vec3 c) {
-  c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
-  c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
-  return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
-}
-vec3 srgb(vec3 c) { return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }
+${TONEMAP}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 worldAt(vec2 uv, float d) {
   vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
@@ -213,5 +216,19 @@ void main() {
     col = srgb(clamp(col, 0.0, 1.0));
     col += (hash(uv * 1371.0 + fract(uTime * 1.7)) - 0.5) * 0.022;
   }
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+/** Globe view: bloom, film curve, a breath of vignette. */
+export const GLOBE_FINAL = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D tColor, tBloom;
+uniform float uAspect, uTime;
+${TONEMAP}
+void main() {
+  vec2 c = (vUv - 0.5) * vec2(uAspect, 1.0);
+  vec3 col = texture2D(tColor, vUv).rgb + texture2D(tBloom, vUv).rgb * 0.55;
+  col = srgb(aces(col * 1.35 * (1.0 - dot(c, c) * 0.16)));
+  col += (fract(sin(dot(vUv * 971.0 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
   gl_FragColor = vec4(col, 1.0);
 }`;

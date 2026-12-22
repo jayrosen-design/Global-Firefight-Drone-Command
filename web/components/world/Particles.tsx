@@ -59,15 +59,14 @@ void main() {
   float a; vec3 c = vCol.rgb;
   if (k < 0.5) {
     // Suppressant: opaque slug that shreds into rain; bright rim where the sun comes through.
-    float rip = texture2D(uNoise, vUv * 0.16 + vSeed * 9.0).b;
-    a = smoothstep(0.1, 0.7, soft + (rip - 0.5) * 1.1) * 0.62;
-    c *= sunlit * (0.55 + 0.75 * soft);
-    c += uSunCol * 0.05 * smoothstep(0.75, 1.0, soft);
+    float rip = texture2D(uNoise, vec2(vUv.x * 0.22, vUv.y * 0.07) + vSeed * 9.0).b * 0.7 + texture2D(uNoise, vUv * 0.3 + vSeed * 4.0).r * 0.3;
+    a = smoothstep(0.35, 0.85, soft * 0.8 + (rip - 0.4) * 1.5) * mix(0.9, 0.45, smoothstep(0.0, 0.16, vAge));
+    c *= sunlit * (0.6 + 0.9 * vSeed) * (0.75 + 0.5 * rip);
     if (uVision > 0.5) c = vec3(0.01);
   } else {
     float n = texture2D(uNoise, vUv * 0.13 + vSeed * 5.0 + vec2(0.0, -vAge * 0.12)).g * 0.6 + texture2D(uNoise, vUv * 0.3 + vSeed).r * 0.4;
     a = soft * soft * smoothstep(0.25, 0.8, n + soft * 0.4) * smoothstep(0.0, 0.12, vAge) * (1.0 - vAge);
-    float strength = k > 3.5 ? 0.34 : k > 1.5 ? 0.6 : 0.42;
+    float strength = k > 3.5 ? 0.34 : k > 1.5 ? 0.6 : 0.24;
     a *= strength;
     c *= sunlit * (0.7 + 0.4 * vUv.y * 0.5 + 0.3);
     if (k > 1.5 && k < 2.5) c += vec3(1.0, 0.34, 0.08) * textureLod(uBurn, gridUv(vWp.xz), 2.0).r * 1.5;

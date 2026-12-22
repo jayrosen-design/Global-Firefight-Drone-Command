@@ -201,7 +201,11 @@ export function WorldProvider({ seed, scenarioId, quality, fires, structures, vi
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [seed, terrain, scenarioId, quality, windDeg, windMph, stain, siteKey, grid],
   );
-  useEffect(() => () => (world.uniforms.uBurn.value as DataTexture).dispose(), [world]);
+  useEffect(() => {
+    // Automation hook alongside window.__game: lets scripts read the fire front.
+    (window as unknown as { __world?: World }).__world = world;
+    return () => (world.uniforms.uBurn.value as DataTexture).dispose();
+  }, [world]);
   return (
     <WorldContext.Provider value={world}>
       <WorldRuntime world={world} fires={fires} vision={vision} live={live} />

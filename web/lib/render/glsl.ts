@@ -55,11 +55,12 @@ vec3 applyAir(vec3 col, vec3 wp) {
   return air + (col - air) * t;
 }
 
+/** Anything burning, burnt or wet within a few hundred metres? Most of the map is not, and skips the work below. */
+bool nearFire(vec2 xz) { vec2 uv = gridUv(xz); return onGrid(uv) > 0.5 && dot(textureLod(uBurn, uv, 5.0), vec4(1.0)) > 0.0015; }
+
 /** Orange light thrown by the nearby front. Reads blurred mips of the burn map: soft area light, no light sources. */
 vec3 fireLight(vec3 wp, vec3 n) {
   vec2 uv = gridUv(wp.xz);
-  float on = onGrid(uv);
-  if (on < 0.5) return vec3(0.0);
   float px = uGrid.y * 110.0;
   float c = textureLod(uBurn, uv, 3.0).r;
   float r = textureLod(uBurn, uv + vec2(px, 0.0), 3.5).r, l = textureLod(uBurn, uv - vec2(px, 0.0), 3.5).r;
@@ -151,8 +152,9 @@ export function patchWorldMaterial<T extends Material>(mat: T, world: Record<str
         vec3 emit = vec3(0.0);
         float heat = 0.09;
         vec3 nrm = vec3(0.0);
+        bool lively = nearFire(vWp.xz);
         ${o.albedo ?? ''}
-        ${o.burnKeep === '0.0' ? '' : `emit += applyBurn(diffuseColor.rgb, vWp.xz, ${o.burnKeep ?? '1.0'});`}`,
+        ${o.burnKeep === '0.0' ? '' : `if (lively) emit += applyBurn(diffuseColor.rgb, vWp.xz, ${o.burnKeep ?? '1.0'});`}`,
       )
       .replace(
         '#include <opaque_fragment>',
@@ -160,7 +162,8 @@ export function patchWorldMaterial<T extends Material>(mat: T, world: Record<str
         {
           vec3 worldN = ${o.unlit ? 'vec3(0.0, 1.0, 0.0)' : 'inverseTransformDirection(normal, viewMatrix)'};
           if (uVision < 0.5) {
-            gl_FragColor.rgb += diffuseColor.rgb * fireLight(vWp, worldN) + emit;
+            gl_FragColor.rgb += emit;
+            if (lively) gl_FragColor.rgb += diffuseColor.rgb * fireLight(vWp, worldN);
             gl_FragColor.rgb = applyAir(gl_FragColor.rgb, vWp);
           } else if (uVision < 1.5) {
             float t = thermal(vWp.xz, heat * (0.55 + 0.45 * worldN.y)) * ${o.burnKeep === '0.0' ? '1.0' : `mix(0.6, 1.0, ${o.burnKeep ?? '1.0'})`};

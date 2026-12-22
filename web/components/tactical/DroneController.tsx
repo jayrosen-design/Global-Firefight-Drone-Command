@@ -229,7 +229,7 @@ export function DroneController({
       rig.dropCooldown = 0.6;
       const kind = fleet.drone.suppressant;
       const sortie = [drone.id, ...wings];
-      const count = Math.max(70, Math.round((world.quality.particles * 0.07) / Math.sqrt(sortie.length)));
+      const count = Math.max(70, Math.round((world.quality.particles * 0.075) / Math.sqrt(sortie.length)));
       const debits = new Map<string, number>();
       sortie.forEach((id, from) => {
         const d = st.drones.find((q) => q.id === id);
@@ -262,7 +262,7 @@ export function DroneController({
       const v = releaseVelocity(s);
       for (let i = 0; i < n; i++) {
         const back = Math.random() * dt, j = () => (Math.random() - 0.5) * 2;
-        const ok = pool.spawn(Kind.Drop, p.x - s.vx * back + j() * 1.6, p.y + j(), p.z - s.vz * back + j() * 1.6, v[0] + j() * 5.5, v[1] + j() * 5, v[2] + j() * 5.5, 0.5 + Math.random() * 0.8, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], e.salvo);
+        const ok = pool.spawn(Kind.Drop, p.x - s.vx * back + j() * 1.6, p.y + j(), p.z - s.vz * back + j() * 1.6, v[0] + j() * (2 + Math.random() * 6), v[1] + j() * 6, v[2] + j() * (2 + Math.random() * 6), 0.35 + Math.random() ** 2 * 1.3, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], e.salvo);
         // Pool full: land it unseen so the physics and the credit stay right.
         if (!ok) settleUnseen(world, e.salvo, hit.x + j() * 18, hit.z + j() * 18);
         else if (i % 4 === 0) pool.spawn(Kind.Mist, p.x, p.y - 2, p.z, v[0] * 0.7 + j() * 7, v[1] * 0.5, v[2] * 0.7 + j() * 7, 2.2 + Math.random() * 3, 0.8 + Math.random() * 1.1, tint[0], tint[1], tint[2], Math.random());
