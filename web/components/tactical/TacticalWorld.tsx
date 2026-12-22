@@ -6,11 +6,11 @@ import { WorldTiles, type TilesStatus } from '@/components/tiles/WorldTiles';
 import { useTelemetry } from '@/store/telemetryStore';
 import { HAS_TACTICAL_TILES } from '@/lib/config/tiles';
 import { latLonToEcef, type LatLon } from '@/lib/geo/wgs84';
-import { terrainHeight, toLocal } from '@/lib/tactical/local';
-import { setLidarElevationRange } from '@/lib/tiles/vision';
-import type { VisionMode } from '@/store/gameStore';
+import { terrainHeight, toLand, toLocal } from '@/lib/tactical/local';
 
 export interface TacticalTerrain {
+  /** Streamed tile set, when real. */
+  tiles: TilesRendererImpl | null;
   /** True when real-world tiles are the terrain source (vs procedural fallback). */
   real: boolean;
   /** Root tileset loaded and reoriented; projections are trustworthy. */
@@ -19,15 +19,19 @@ export interface TacticalTerrain {
   height: (x: number, z: number) => number;
   /** Project a geodetic point into local metres (x east, y up, z south). */
   project: (p: LatLon, heightM?: number) => Vector3;
+  /** Where something placed at (x, z) can actually stand: procedural rivers push it onto the bank. */
+  settle: (x: number, z: number) => [number, number];
   /** Drone speed multiplier (real distances need faster airframes). */
   speedScale: number;
 }
 
 const noopTerrain: TacticalTerrain = {
+  tiles: null,
   real: false,
   ready: true,
   height: () => 0,
   project: () => new Vector3(),
+  settle: (x, z) => [x, z],
   speedScale: 1,
 };
 
@@ -48,14 +52,12 @@ const ecef = new Vector3();
 export function TacticalWorld({
   origin,
   seed,
-  vision,
   errorTarget,
   reportStatus = true,
   children,
 }: {
   origin: LatLon;
   seed: number;
-  vision: VisionMode;
   /** Tile LOD error target; feed windows use a coarser value. */
   errorTarget?: number;
   /** Publish map status to the tactical HUD (off for feed windows). */
@@ -76,10 +78,12 @@ export function TacticalWorld({
   const terrain = useMemo<TacticalTerrain>(() => {
     if (!useReal) {
       return {
+        tiles: null,
         real: false,
         ready: true,
         speedScale: 1,
         height: (x, z) => terrainHeight(x, z, seed),
+        settle: (x, z) => toLand(x, z, seed),
         project: (p, h = 0) => {
           const [x, z] = toLocal(origin, p);
           return new Vector3(x, terrainHeight(x, z, seed) + h, z);
@@ -102,10 +106,12 @@ export function TacticalWorld({
       return cache.current.get(key) ?? 0;
     };
     return {
+      tiles,
       real: true,
       ready,
       speedScale: 2.2,
       height,
+      settle: (x, z) => [x, z],
       project: (p, h = 0) => {
         if (tiles && tiles.root) {
           latLonToEcef(p.lat, p.lon, 0, ecef);
@@ -122,16 +128,9 @@ export function TacticalWorld({
     };
   }, [tiles, ready, useReal, origin, seed]);
 
-  // LIDAR colour ramp relative to the ground at the origin.
-  useEffect(() => {
-    if (!terrain.real || !ready) return;
-    const h0 = terrain.height(0, 0);
-    setLidarElevationRange(h0 - 120, 800);
-  }, [terrain, ready]);
-
   return (
     <TacticalTerrainContext.Provider value={terrain}>
-      {useReal && <WorldTiles mode="tactical" origin={origin} vision={vision} onTiles={setTiles} onStatus={setStatus} errorTarget={errorTarget ?? (vision === 'lidar' ? 16 : 8)} />}
+      {useReal && <WorldTiles mode="tactical" origin={origin} onTiles={setTiles} onStatus={setStatus} errorTarget={errorTarget ?? 8} />}
       {children}
     </TacticalTerrainContext.Provider>
   );

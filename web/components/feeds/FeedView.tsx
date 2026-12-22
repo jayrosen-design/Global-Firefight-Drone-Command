@@ -1,8 +1,8 @@
 'use client';
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { Group, Vector3 } from 'three';
+import { Group, PCFSoftShadowMap, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useGame, type LiveFeed, type VisionMode } from '@/store/gameStore';
 import { FLEETS } from '@/lib/config/fleets';
@@ -13,10 +13,13 @@ import type { CarrierVehicle } from '@/lib/engine/CarrierVehicle';
 import { DroneModel } from '@/components/models/DroneModel';
 import { CarrierModel } from '@/components/models/CarrierModel';
 import { TacticalWorld, useTacticalTerrain } from '@/components/tactical/TacticalWorld';
-import { ProceduralGround } from '@/components/tactical/TacticalScene';
-import { TacticalFires, type LocalFire } from '@/components/tactical/TacticalFires';
-import { Structures } from '@/components/tactical/Structures';
-import { useLocalPlacements } from '@/components/tactical/useLocalPlacements';
+import { useLocalPlacements, type LocalFire } from '@/components/tactical/useLocalPlacements';
+import { Environment } from '@/components/world/Environment';
+import { volumeUniforms } from '@/components/world/Smoke';
+import { useWorld, WorldProvider } from '@/components/world/World';
+import { Pipeline, type PipelineFx } from '@/components/render/Pipeline';
+import { FEED_QUALITY } from '@/lib/render/quality';
+import { Kind, predictImpact } from '@/lib/sim/particles';
 
 const ORBIT_RADIUS_M = 260;
 const ORBIT_HEIGHT_M = 160;
@@ -27,15 +30,6 @@ const LAUNCH_CLIMB_KM = 1.2;
 
 /** World positions of drones rendered in this feed, for the drone chase camera. */
 const DronePositions = createContext<Map<string, Vector3>>(new Map());
-
-interface Splash {
-  id: number;
-  pos: Vector3;
-  vel: Vector3;
-  colour: string;
-  age: number;
-  landed: boolean;
-}
 
 function carrierPos(terrain: ReturnType<typeof useTacticalTerrain>, c: CarrierVehicle) {
   return terrain.project(c);
@@ -117,62 +111,34 @@ function FeedCarrier({ carrier, vision }: { carrier: CarrierVehicle; vision: Vis
   );
 }
 
-/** Falling suppressant from every drop a drone in this feed makes (detected from the drone's drop counter). */
-function DropEffects({ drones, fires }: { drones: DroneUnit[]; fires: LocalFire[] }) {
+/** Every drop a drone in this feed makes (detected from its drop counter), thrown from the drone onto the nearest flames. */
+function DropEffects({ drones }: { drones: DroneUnit[] }) {
+  const world = useWorld();
+  const positions = useContext(DronePositions);
   const seen = useRef(new Map<string, number>());
-  const seq = useRef(0);
-  const [splashes, setSplashes] = useState<Splash[]>([]);
-  useFrame((_, dtRaw) => {
-    const dt = Math.min(dtRaw, 0.1);
-    const live = useGame.getState().drones;
-    const fresh: Splash[] = [];
+  useFrame(() => {
+    const { sim, field, pool, wind } = world;
     for (const d of drones) {
-      const ld = live.find((x) => x.id === d.id);
-      if (!ld) continue;
+      const live = useGame.getState().drones.find((x) => x.id === d.id), from = positions.get(d.id);
+      if (!live) continue;
       const before = seen.current.get(d.id);
-      seen.current.set(d.id, ld.drops);
-      if (before === undefined || ld.drops <= before) continue;
-      const target = fires.find((f) => f.fire.id === ld.targetFireId);
-      if (!target) continue;
-      const kind = FLEETS[ld.country].drone.suppressant;
-      fresh.push({ id: seq.current++, pos: new Vector3(target.x + (Math.random() - 0.5) * 60, target.y + ORBIT_HEIGHT_M, target.z + (Math.random() - 0.5) * 60), vel: new Vector3(0, -20, 0), colour: kind === 'retardant' ? '#ff4d6d' : '#7fd8ff', age: 0, landed: false });
+      seen.current.set(d.id, live.drops);
+      if (before === undefined || live.drops <= before || !from) continue;
+      let tx = from.x, tz = from.z, best = Infinity;
+      sim.forEachBurning((x, z) => {
+        const q = Math.hypot(x - from.x, z - from.z) * (0.7 + Math.random() * 0.6);
+        if (q < best) [best, tx, tz] = [q, x, z];
+      });
+      const flight = { x: from.x, y: from.y, z: from.z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, yawRate: 0 };
+      const { t } = predictImpact(flight, wind.x, wind.y, (x, z) => field.at(x, z));
+      const vx = ((tx - from.x) / t) * 1.25, vz = ((tz - from.z) / t) * 1.25;
+      const kind = FLEETS[live.country].drone.suppressant, tint = kind === 'retardant' ? [0.86, 0.13, 0.12] : [0.93, 0.96, 1];
+      const count = 60, id = world.releaseSalvo({ count, kind, litresEach: live.payloadMax / 3 / count });
+      const j = () => (Math.random() - 0.5) * 2;
+      for (let i = 0; i < count; i++) pool.spawn(Kind.Drop, from.x + j() * 3, from.y - 4 + j() * 3, from.z + j() * 3, vx + j() * 7, -16 + j() * 8, vz + j() * 7, 1.2 + Math.random() * 1.6, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], id);
     }
-    if (!fresh.length && !splashes.length) return;
-    const next = [...splashes, ...fresh]
-      .map((s) => {
-        s.age += dt;
-        if (!s.landed) {
-          s.vel.y -= 9.81 * 2.5 * dt;
-          s.pos.addScaledVector(s.vel, dt);
-          const ground = fires.reduce((y, f) => (Math.hypot(f.x - s.pos.x, f.z - s.pos.z) < 200 ? f.y : y), s.pos.y - 1000);
-          if (s.pos.y <= ground + 2) {
-            s.pos.y = ground + 2;
-            s.landed = true;
-            s.age = 0;
-          }
-        }
-        return s;
-      })
-      .filter((s) => !(s.landed && s.age > 1.6));
-    setSplashes(next);
   });
-  return (
-    <>
-      {splashes.map((s) =>
-        s.landed ? (
-          <mesh key={s.id} position={s.pos} rotation={[-Math.PI / 2, 0, 0]} scale={1 + s.age * 5}>
-            <ringGeometry args={[18, 30, 32]} />
-            <meshBasicMaterial color={s.colour} transparent opacity={Math.max(0, 1 - s.age / 1.6)} />
-          </mesh>
-        ) : (
-          <mesh key={s.id} position={s.pos} scale={[1, 2.4, 1]}>
-            <sphereGeometry args={[14, 10, 10]} />
-            <meshStandardMaterial color={s.colour} transparent opacity={0.85} emissive={s.colour} emissiveIntensity={0.3} />
-          </mesh>
-        ),
-      )}
-    </>
-  );
+  return null;
 }
 
 /** Camera behaviour per feed focus. Area/carrier use orbit controls; drone focus is a chase cam over the fire. */
@@ -230,22 +196,31 @@ function FeedCamera({ feed, fires, carriers, drones, groundY }: { feed: LiveFeed
       autoRotateSpeed={feed.focus === 'carrier' ? 0.8 : 0.35}
       enableDamping
       minDistance={feed.focus === 'carrier' ? 25 : 120}
-      maxDistance={terrain.real ? 9000 : 4500}
+      maxDistance={terrain.real ? 9000 : 2600}
       maxPolarAngle={Math.PI * 0.47}
     />
   );
 }
 
+const fireKey = (s: ReturnType<typeof useGame.getState>) => s.fires.map((f) => `${f.id}${f.extinguished ? 'x' : ''}`).join();
+const droneKey = (s: ReturnType<typeof useGame.getState>) => s.drones.map((d) => d.id + d.state).join();
+const carrierKey = (s: ReturnType<typeof useGame.getState>) => s.carriers.map((c) => `${c.id}${c.dronesReady}${c.lat.toFixed(3)}${c.lon.toFixed(3)}`).join();
+
 function FeedContent({ feed }: { feed: LiveFeed }) {
   const terrain = useTacticalTerrain();
   const scenario = useGame((s) => s.scenario);
-  const allFires = useGame((s) => s.fires);
-  const drones = useGame((s) => s.drones);
-  const carriers = useGame((s) => s.carriers);
-  const windDeg = useGame((s) => s.windDirectionDeg);
+  // Units move every frame inside their own components; the list itself only changes when one launches, lands or burns out.
+  const fk = useGame(fireKey), dk = useGame(droneKey), ck = useGame(carrierKey);
+  /* eslint-disable react-hooks/exhaustive-deps */
+  const allFires = useMemo(() => useGame.getState().fires, [fk]);
+  const drones = useMemo(() => useGame.getState().drones, [dk]);
+  const carriers = useMemo(() => useGame.getState().carriers, [ck]);
+  /* eslint-enable react-hooks/exhaustive-deps */
   const origin = useMemo(() => ({ lat: feed.lat, lon: feed.lon }), [feed.lat, feed.lon]);
-  const seed = useMemo(() => Math.abs(Math.round(feed.lat * 13 + feed.lon * 7)) % 1000, [feed.lat, feed.lon]);
+  const seed = useSeed(feed);
   const { fires, structures, rangeKm } = useLocalPlacements(origin, scenario, allFires);
+  const volume = useMemo(volumeUniforms, []);
+  const fx = useMemo<PipelineFx>(() => ({ punch: 0, scan: new Vector3() }), []);
   const vision = feed.vision;
 
   const fireIds = useMemo(() => new Set(fires.map((f) => f.fire.id)), [fires]);
@@ -254,29 +229,43 @@ function FeedContent({ feed }: { feed: LiveFeed }) {
   // Drones working fires here, plus drones launching from carriers here.
   const localDrones = drones.filter((d) => fireIds.has(d.targetFireId) || localCarrierIds.has(d.carrierId));
 
-  const photoreal = terrain.real && terrain.ready;
-  const bg = vision === 'standard' ? (photoreal ? '#7a5a4a' : terrain.real ? '#0a0f14' : '#3a2a24') : '#000000';
-  const fogColor = vision === 'standard' ? (photoreal ? '#8c6a58' : '#6b4a3a') : vision === 'ir' ? '#050505' : '#00161c';
   const groundY = terrain.height(0, 0);
   const positions = useMemo(() => new Map<string, Vector3>(), []);
   return (
-    <DronePositions.Provider value={positions}>
-      <color attach="background" args={[bg]} />
-      <fog attach="fog" args={[fogColor, terrain.real ? 1500 : 600, vision === 'standard' ? (terrain.real ? 12000 : 4200) : 9000]} />
-      <ambientLight intensity={vision === 'ir' ? 0.9 : terrain.real ? 0.7 : 0.4} color={vision === 'ir' ? '#ffffff' : '#ffd0a0'} />
-      {!terrain.real && <ProceduralGround seed={seed} vision={vision} />}
-      <TacticalFires fires={fires} vision={vision} windDirectionDeg={windDeg} />
-      <Structures structures={structures} vision={vision} />
-      {localCarriers.map((c) => (
-        <FeedCarrier key={c.id} carrier={c} vision={vision} />
-      ))}
-      {localDrones.map((d) => (
-        <FeedDrone key={d.id} drone={d} fires={fires} rangeKm={rangeKm} vision={vision} />
-      ))}
-      <DropEffects drones={localDrones} fires={fires} />
-      <FeedCamera feed={feed} fires={fires} carriers={localCarriers} drones={localDrones} groundY={groundY} />
-    </DronePositions.Provider>
+    <WorldProvider seed={seed} scenarioId={scenario?.id} quality={FEED_QUALITY} fires={fires} structures={structures} vision={vision} stain={localDrones[0] ? FLEETS[localDrones[0].country].drone.suppressant : 'water'} grid={320}>
+      <DronePositions.Provider value={positions}>
+        <Environment fires={fires} structures={structures} vision={vision} volume={volume} />
+        {localCarriers.map((c) => (
+          <FeedCarrier key={c.id} carrier={c} vision={vision} />
+        ))}
+        {localDrones.map((d) => (
+          <FeedDrone key={d.id} drone={d} fires={fires} rangeKm={rangeKm} vision={vision} />
+        ))}
+        <DropEffects drones={localDrones} />
+        <FeedCamera feed={feed} fires={fires} carriers={localCarriers} drones={localDrones} groundY={groundY} />
+      </DronePositions.Provider>
+      <Pipeline volume={volume} fx={fx} govern={false} />
+    </WorldProvider>
   );
+}
+
+const useSeed = (p: { lat: number; lon: number }) => useMemo(() => Math.abs(Math.round(p.lat * 13 + p.lon * 7)) % 1000, [p.lat, p.lon]);
+
+/** Spectator windows run at 30 fps: smooth enough to watch, and it leaves the frame budget to the globe. */
+function HalfRate() {
+  const advance = useThree((s) => s.advance);
+  useEffect(() => {
+    let raf = 0, last = 0;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (t - last < 30) return;
+      last = t;
+      advance(t / 1000);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [advance]);
+  return null;
 }
 
 /**
@@ -285,13 +274,11 @@ function FeedContent({ feed }: { feed: LiveFeed }) {
  */
 export function FeedView({ feed }: { feed: LiveFeed }) {
   const origin = useMemo(() => ({ lat: feed.lat, lon: feed.lon }), [feed.lat, feed.lon]);
-  const seed = useMemo(() => Math.abs(Math.round(feed.lat * 13 + feed.lon * 7)) % 1000, [feed.lat, feed.lon]);
-  const std = feed.vision === 'standard';
+  const seed = useSeed(feed);
   return (
-    <Canvas camera={{ position: [420, 340, 620], fov: 50, near: 1, far: 60000 }} dpr={1} gl={{ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true }}>
-      <hemisphereLight args={[std ? '#ffb27a' : '#666', std ? '#2a1a12' : '#000', feed.vision === 'lidar' ? 0.2 : 0.8]} />
-      <directionalLight position={[800, 900, -400]} intensity={std ? 1.4 : 0.6} color={std ? '#ffb070' : '#ffffff'} />
-      <TacticalWorld origin={origin} seed={seed} vision={feed.vision} errorTarget={20} reportStatus={false}>
+    <Canvas frameloop="never" camera={{ position: [420, 340, 620], fov: 50, near: 1.5, far: 24000 }} dpr={1} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }} shadows={{ type: PCFSoftShadowMap }} flat>
+      <HalfRate />
+      <TacticalWorld origin={origin} seed={seed} errorTarget={20} reportStatus={false}>
         <FeedContent feed={feed} />
       </TacticalWorld>
     </Canvas>

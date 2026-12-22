@@ -1,8 +1,8 @@
 /** Small deterministic value-noise for tactical terrain. */
 function hash(x: number, y: number, seed: number) {
-  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
-  h = ((h ^ (h >> 13)) * 1274126177) | 0;
-  return ((h ^ (h >> 16)) >>> 0) / 4294967295;
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 function smooth(t: number) {
   return t * t * (3 - 2 * t);

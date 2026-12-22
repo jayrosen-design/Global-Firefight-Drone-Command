@@ -35,7 +35,7 @@ export class ParticlePool {
   readonly col: Float32Array;
   readonly age: Float32Array;
   readonly life: Float32Array;
-  /** Per-kind scalar: litres for drops, random phase otherwise. */
+  /** Per-kind scalar: salvo id for drops, random phase otherwise. */
   readonly data: Float32Array;
 
   constructor(readonly capacity: number) {
@@ -75,7 +75,7 @@ export class ParticlePool {
   }
 
   /** `ground` must be cheap (HeightField); `onLand` fires once per suppressant particle that reaches it. */
-  update(dt: number, time: number, windX: number, windZ: number, ground: (x: number, z: number) => number, onLand: (x: number, y: number, z: number, litres: number) => void) {
+  update(dt: number, time: number, windX: number, windZ: number, ground: (x: number, z: number) => number, onLand: (x: number, y: number, z: number, salvo: number) => void) {
     const { pos, vel, col, age, life, data } = this;
     for (let i = this.count - 1; i >= 0; i--) {
       const o = i * 4;
@@ -90,7 +90,7 @@ export class ParticlePool {
       let vx = vel[o], vy = vel[o + 1], vz = vel[o + 2];
       const x = pos[o], y = pos[o + 1], z = pos[o + 2];
       if (kind === Kind.Drop) {
-        const vt = terminal(age[i], (data[i] * 97.13) % 1);
+        const vt = terminal(age[i], life[i] % 1); // the fraction of `life` doubles as per-droplet scatter
         const rx = vx - windX, rz = vz - windZ;
         const k = (DROP_GRAVITY * Math.hypot(rx, vy, rz)) / (vt * vt);
         vx -= rx * k * dt;

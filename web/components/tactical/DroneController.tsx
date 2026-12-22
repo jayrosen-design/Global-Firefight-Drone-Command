@@ -1,253 +1,499 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Group, Vector3 } from 'three';
+import { Color, Group, type PerspectiveCamera, Vector3 } from 'three';
 import { FLEETS } from '@/lib/config/fleets';
+import { RIVER_HALF_WIDTH, riverDistance, WATER_LEVEL } from '@/lib/tactical/local';
+import { stepFlight, type FlightState } from '@/lib/sim/flight';
+import { Kind, predictImpact, releaseVelocity } from '@/lib/sim/particles';
 import type { DroneUnit } from '@/lib/engine/DroneUnit';
-import { useTacticalTerrain } from './TacticalWorld';
-import { useGame, type VisionMode } from '@/store/gameStore';
-import { useTelemetry } from '@/store/telemetryStore';
+import { sameSortie, useGame, type VisionMode } from '@/store/gameStore';
+import { radar, useTelemetry } from '@/store/telemetryStore';
 import { DroneModel } from '@/components/models/DroneModel';
-import type { LocalFire } from './TacticalFires';
+import { CarrierModel } from '@/components/models/CarrierModel';
+import type { PipelineFx } from '@/components/render/Pipeline';
+import { useGroundRing } from '@/components/world/GroundRing';
+import { useWorld, type World } from '@/components/world/World';
+import { useTacticalTerrain } from './TacticalWorld';
+import type { LocalFire, LocalStructure } from './useLocalPlacements';
 import type { Civilian } from './Civilians';
 
-interface Drop {
-  id: number;
-  pos: Vector3;
-  vel: Vector3;
-  litres: number;
-  age: number;
-  splash: number; // >0 while splashing
+const KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'shift', ' ', 'r', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+const CAMERAS = ['chase', 'cinema', 'nose'] as const;
+type CameraMode = (typeof CAMERAS)[number];
+/** Drone model units → metres. */
+const DRONE_SCALE = 4;
+const SCOOP_ALTITUDE = 17;
+/** Fraction of the tank filled per second of scooping: one good pass across the river fills it. */
+const SCOOP_RATE = 0.45;
+const FOOTPRINT = 30;
+const PATH_POINTS = 40;
+
+/** Impact ring: idle cyan, warming to gold as the footprint covers more flame. */
+const AIM = /* glsl */ `
+varying vec2 vUv;
+uniform float uAim, uTime, uReady;
+uniform vec3 uTint;
+void main() {
+  vec3 c = mix(uTint, vec3(1.0, 0.72, 0.18), smoothstep(0.05, 0.35, uAim));
+  float tick = step(0.86, fract(vUv.x * 4.0 + 0.07)) * 0.0 + smoothstep(0.02, 0.0, abs(fract(vUv.x * 8.0) - 0.5) - 0.42) * 0.5;
+  float line = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.55, vUv.y);
+  float sweep = 0.75 + 0.25 * sin(uTime * 6.0 - vUv.x * 12.566) * step(0.05, uAim);
+  gl_FragColor = vec4(c * (1.5 + uAim * 1.6), line * (0.55 + tick) * sweep * mix(0.25, 1.0, uReady));
+}`;
+
+interface Emitter {
+  salvo: number;
+  left: number;
+  total: number;
+  /** 0 = lead, 1… = wingman. */
+  from: number;
 }
 
-const KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'shift', ' ', 'r', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
-
 /**
- * Player-controlled drone: WASD/arrows to fly, Q/E altitude, Shift boost,
- * SPACE drops suppressant (falls under gravity, splashes onto the nearest fire
- * inside the drop radius), R hovers to extract a civilian, V cycles vision.
- * Also drives the chase camera and publishes telemetry for the HUD.
+ * The piloted sortie. WASD flies, Q/E climbs, Shift boosts, Space drops, R lifts out a
+ * survivor, C changes camera, V changes sensor. Swarm fleets fly their whole sortie:
+ * wingmen hold formation and release with the lead.
  */
 export function DroneController({
   drone,
   fires,
+  structures,
   civilians,
   setCivilians,
   vision,
-  onDrop,
+  wash,
+  fx,
 }: {
   drone: DroneUnit;
   fires: LocalFire[];
+  structures: LocalStructure[];
   civilians: Civilian[];
   setCivilians: (fn: (c: Civilian[]) => Civilian[]) => void;
   vision: VisionMode;
-  onDrop: (fireId: string, litres: number) => void;
+  /** x, z and strength of the rotor wash, read by the water shader. */
+  wash: Vector3;
+  fx: PipelineFx;
 }) {
-  const group = useRef<Group>(null);
-  const { camera } = useThree();
+  const world = useWorld();
   const terrain = useTacticalTerrain();
+  const { camera } = useThree();
   const fleet = FLEETS[drone.country];
+  const wingIds = useGame((s) => s.drones.filter((d) => d.id !== drone.id && sameSortie(d, drone)).map((d) => d.id).join());
+  const wings = useMemo(() => (wingIds ? wingIds.split(',') : []), [wingIds]);
+
+  const bodies = useRef<(Group | null)[]>([]);
   const keys = useRef<Set<string>>(new Set());
-  const state = useRef({ pos: new Vector3(0, 220, 700), yaw: Math.PI, pitch: 0, speed: 0, rescueHold: 0, dropCooldown: 0 });
-  const [drops, setDrops] = useState<Drop[]>([]);
-  const dropsRef = useRef<Drop[]>([]);
-  const dropSeq = useRef(0);
-  const tmp = useMemo(() => ({ fwd: new Vector3(), camTarget: new Vector3(), look: new Vector3() }), []);
+  const mode = useRef<CameraMode>('chase');
+  const flight = useRef<FlightState | null>(null);
+  const rig = useMemo(
+    () => ({
+      cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0,
+      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0,
+    }),
+    // A new world means a new place: start the run-in again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [world.seed],
+  );
+
+  /** Truck-side refill for real-world maps, where there is no simulated river to scoop from. */
+  const pad = useMemo(() => {
+    if (!terrain.real) return null;
+    const f = fires[0];
+    return { x: (f?.x ?? 0) - world.windDir[0] * 700 + 120, z: (f?.z ?? 0) - world.windDir[1] * 700 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terrain.real, fires[0]?.x, fires[0]?.z, world]);
+
+  const aimUniforms = useMemo(() => ({ uAim: { value: 0 }, uReady: { value: 1 }, uTime: world.uniforms.uTime, uTint: { value: new Color('#5ef2ff') } }), [world]);
+  const ring = useGroundRing(AIM, aimUniforms, false);
+  const path = useMemo(() => new Float32Array(PATH_POINTS * 3), []);
 
   useEffect(() => {
-    // Spawn above the nearest fire with a run-in
-    const first = fires[0];
-    if (first) state.current.pos.set(first.x, first.y + 150, first.z + (terrain.real ? 1100 : 650));
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (KEYS.has(k)) {
         e.preventDefault();
         keys.current.add(k);
       }
+      if (e.repeat) return;
       if (k === 'v') {
         const modes: VisionMode[] = ['standard', 'ir', 'lidar'];
         const cur = useGame.getState().visionMode;
         useGame.getState().setVisionMode(modes[(modes.indexOf(cur) + 1) % modes.length]);
       }
+      if (k === 'c') mode.current = CAMERAS[(CAMERAS.indexOf(mode.current) + 1) % CAMERAS.length];
       if (k === 'escape' || k === 'tab') {
         e.preventDefault();
         useGame.getState().exitTactical();
       }
     };
-    const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
+    const held = keys.current;
+    const up = (e: KeyboardEvent) => held.delete(e.key.toLowerCase());
+    // Losing focus mid-press would otherwise leave the throttle stuck open.
+    const blur = () => held.clear();
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fires]);
+  }, []);
 
-  useFrame((_, dtRaw) => {
-    const dt = Math.min(dtRaw, 0.1);
-    const s = state.current;
-    const k = keys.current;
-    const spec = fleet.drone.tactical;
-    const live = useGame.getState().drones.find((d) => d.id === drone.id);
+  useEffect(() => {
+    radar.paint = (ctx, size) => flight.current && paintRadar(ctx, size, world, flight.current, fires, structures, civilians, pad);
+    return () => {
+      radar.paint = null;
+    };
+  }, [world, fires, structures, civilians, pad]);
 
-    // Controls
-    const boost = k.has('shift') ? 1.8 : 1;
+  useFrame(({ clock }, dtRaw) => {
+    const st = useGame.getState();
+    const dt = st.paused ? 0 : Math.min(dtRaw, 0.05), time = clock.elapsedTime;
+    const live = st.drones.find((d) => d.id === drone.id);
+    const { sim, field, pool, wind } = world;
+    const ground = (x: number, z: number) => (world.real ? field.at(x, z) : Math.max(field.at(x, z), WATER_LEVEL));
+
+    // Run in on the biggest nearby front with the sun behind it: smoke and shafts of light ahead.
+    if (!flight.current || !rig.started) {
+      const f = sim.fronts[0] ?? { x: fires[0]?.x ?? 0, z: fires[0]?.z ?? 0, radius: 100 };
+      const sun = world.atmosphere.sunDir, a = Math.atan2(-sun.x, -sun.z) + 0.55, d = f.radius + 560;
+      const x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d, yaw = Math.atan2(f.x - x, f.z - z);
+      flight.current = { x, y: ground(x, z) + 150, z, vx: Math.sin(yaw) * 30, vy: 0, vz: Math.cos(yaw) * 30, yaw, pitch: 0, roll: 0, yawRate: 0 };
+      rig.wing = wings.map(() => new Vector3(x, ground(x, z) + 150, z));
+      rig.started = true;
+      rig.cam.set(x - Math.sin(yaw) * 90, ground(x, z) + 185, z - Math.cos(yaw) * 90);
+      rig.look.set(f.x, ground(f.x, f.z) + 60, f.z);
+    }
+    const s = flight.current, k = keys.current, spec = fleet.drone.tactical;
+
+    // Fly
+    const groundY = world.real ? terrain.height(s.x, s.z) : ground(s.x, s.z);
+    const load = live ? live.payloadLitres / live.payloadMax : 0;
+    const heat = world.columnHeat(s.x, s.z, s.y - groundY);
+    const turn = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
     const throttle = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 0.6 : 0);
-    s.speed += (throttle * spec.maxSpeed * terrain.speedScale * boost - s.speed) * Math.min(1, dt * 1.6);
-    const yawIn = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
-    s.yaw += yawIn * spec.turnRate * dt;
-    const climb = (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0);
-    tmp.fwd.set(Math.sin(s.yaw), 0, Math.cos(s.yaw));
-    s.pos.addScaledVector(tmp.fwd, s.speed * dt);
-    s.pos.y += climb * 28 * terrain.speedScale * dt;
-    const ground = terrain.height(s.pos.x, s.pos.z);
-    s.pos.y = Math.max(ground + 6, Math.min(ground + 600, s.pos.y));
-    s.pitch += ((throttle * 0.18 - s.pitch) * dt) * 4;
-
-    const g = group.current;
-    if (g) {
-      g.position.copy(s.pos);
-      g.rotation.set(s.pitch, s.yaw, -yawIn * 0.35);
+    if (dt > 0) stepFlight(s, { throttle, turn, climb: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0), boost: k.has('shift') }, { maxSpeed: spec.maxSpeed * terrain.speedScale, turnRate: spec.turnRate }, { groundY, windX: wind.x, windZ: wind.y, heat, load, time }, dt);
+    const limit = world.real ? 20000 : 2900;
+    s.x = Math.max(-limit, Math.min(limit, s.x));
+    s.z = Math.max(-limit, Math.min(limit, s.z));
+    if (s.y < groundY + 5) {
+      s.y = groundY + 5;
+      s.vy = Math.max(0, s.vy);
     }
+    if (s.y > groundY + 650) s.vy = Math.min(s.vy, 0);
+    const agl = s.y - groundY, speed = Math.hypot(s.vx, s.vz);
+    rig.fwd.set(Math.sin(s.yaw), 0, Math.cos(s.yaw));
+    const right = rig.tmp.set(-rig.fwd.z, 0, rig.fwd.x); // screen-right of the nose
 
-    // Chase camera
-    const camBack = terrain.real ? 60 : 42;
-    tmp.camTarget.copy(s.pos).addScaledVector(tmp.fwd, -camBack).setY(s.pos.y + camBack * 0.4);
-    camera.position.lerp(tmp.camTarget, Math.min(1, dt * 4));
-    tmp.look.copy(s.pos).addScaledVector(tmp.fwd, 60);
-    camera.lookAt(tmp.look);
-
-    // Predicted impact point (ballistic, same gravity as the drop bodies) drives the reticle.
-    const agl = Math.max(1, s.pos.y - ground);
-    const fallT = Math.sqrt((2 * agl) / (9.81 * 2.2));
-    const impX = s.pos.x + tmp.fwd.x * s.speed * 0.8 * fallT;
-    const impZ = s.pos.z + tmp.fwd.z * s.speed * 0.8 * fallT;
-    let nearest: LocalFire | null = null;
-    let nd = Infinity;
-    const liveFires = useGame.getState().fires;
-    for (const lf of fires) {
-      const f = liveFires.find((x) => x.id === lf.fire.id);
-      if (!f || f.extinguished) continue;
-      const d = Math.hypot(lf.x - impX, lf.z - impZ);
-      if (d < nd) {
-        nd = d;
-        nearest = lf;
+    const lead = bodies.current[0];
+    if (lead) {
+      lead.position.set(s.x, s.y, s.z);
+      lead.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
+    }
+    // Wingmen hold a loose vee, each with its own lag so the formation breathes.
+    wings.forEach((_, i) => {
+      const side = (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2);
+      const p = (rig.wing[i] ??= new Vector3(s.x, s.y, s.z)), g = bodies.current[i + 1];
+      const wx = s.x + right.x * side * 26 - rig.fwd.x * 18 + Math.sin(time * 0.9 + i * 2) * 2, wz = s.z + right.z * side * 26 - rig.fwd.z * 18, wy = s.y + 5 + Math.sin(time * 1.3 + i) * 1.6;
+      const f = 1 - Math.exp(-dt * (4.2 - i * 0.6));
+      p.set(p.x + s.vx * dt, p.y + s.vy * dt, p.z + s.vz * dt);
+      p.x += (wx - p.x) * f;
+      p.z += (wz - p.z) * f;
+      p.y = Math.max(ground(p.x, p.z) + 6, p.y + (wy - p.y) * f);
+      if (g) {
+        g.position.copy(p);
+        g.rotation.set(s.pitch, s.yaw, s.roll * 0.9 + Math.sin(time * 1.1 + i * 3) * 0.05, 'YXZ');
       }
-    }
-    const dropWindow = (spec.dropRadius * 6 + 40) * (terrain.real ? 1.6 : 1);
-    const reticleLocked = !!nearest && nd < dropWindow;
+    });
 
-    // Drops
-    s.dropCooldown -= dt;
-    if (k.has(' ') && s.dropCooldown <= 0 && live && live.payloadLitres > 0) {
-      s.dropCooldown = 0.6;
-      const litres = Math.min(live.payloadLitres, Math.max(80, live.payloadMax / 6));
-      dropsRef.current.push({ id: dropSeq.current++, pos: s.pos.clone(), vel: tmp.fwd.clone().multiplyScalar(s.speed * 0.8), litres, age: 0, splash: 0 });
-      // Debit payload at release so the HUD reflects it immediately.
-      useGame.setState((st) => ({ drones: st.drones.map((d) => (d.id === drone.id ? { ...d, payloadLitres: d.payloadLitres - litres } : d)) }));
-    }
-    let changed = false;
-    for (const d of dropsRef.current) {
-      d.age += dt;
-      if (d.splash > 0) {
-        d.splash -= dt;
-        continue;
-      }
-      d.vel.y -= 9.81 * dt * 2.2;
-      d.pos.addScaledVector(d.vel, dt);
-      const gy = terrain.height(d.pos.x, d.pos.z);
-      if (d.pos.y <= gy + 1) {
-        d.pos.y = gy + 1;
-        d.splash = 0.9;
-        changed = true;
-        // Hit test against fires
-        let best: LocalFire | null = null;
-        let bd = Infinity;
-        for (const lf of fires) {
-          const dist = Math.hypot(lf.x - d.pos.x, lf.z - d.pos.z);
-          if (dist < bd) {
-            bd = dist;
-            best = lf;
-          }
-        }
-        // Payload was debited at release; a miss simply wastes it.
-        if (best && bd < dropWindow) {
-          const inten = Math.max(0.35, 1 - bd / dropWindow);
-          onDrop(best.fire.id, d.litres * inten);
-        } else {
-          useTelemetry.getState().set({ lastDropKnockdownMW: 0 });
-        }
-      }
-    }
-    const before = dropsRef.current.length;
-    dropsRef.current = dropsRef.current.filter((d) => !(d.splash < 0 && d.age > 1));
-    if (changed || before !== dropsRef.current.length || dropsRef.current.length) setDrops([...dropsRef.current]);
+    // Where would a drop land right now, and what is burning there?
+    const hit = predictImpact(s, wind.x, wind.y, ground, path);
+    const window = (spec.dropRadius * 6 + 40) * (terrain.real ? 1.6 : 1);
+    const inRing = sim.massNear(hit.x, hit.z, FOOTPRINT).mass, near = sim.massNear(hit.x, hit.z, window);
+    const aim = Math.min(1, inRing / 11);
+    aimUniforms.uAim.value += (aim - aimUniforms.uAim.value) * Math.min(1, dt * 12);
+    aimUniforms.uReady.value = live && live.payloadLitres > 0 ? 1 : 0;
+    aimUniforms.uTint.value.set(vision === 'ir' ? '#ffffff' : '#5ef2ff');
+    const pulse = 1 + 0.05 * Math.sin(time * 7) * aim, camDist = camera.position.distanceTo(rig.tmp.set(hit.x, hit.y, hit.z));
+    ring.drape(hit.x, hit.z, FOOTPRINT * pulse, FOOTPRINT * pulse + Math.max(1.3, camDist * 0.007), ground);
 
-    // Rescue
+    // Release
+    rig.dropCooldown -= dt;
+    if (k.has(' ') && rig.dropCooldown <= 0 && live && live.payloadLitres > 0) {
+      rig.dropCooldown = 0.6;
+      const kind = fleet.drone.suppressant;
+      const sortie = [drone.id, ...wings];
+      const count = Math.max(40, Math.round((world.quality.particles * 0.05) / Math.sqrt(sortie.length)));
+      const debits = new Map<string, number>();
+      sortie.forEach((id, from) => {
+        const d = st.drones.find((q) => q.id === id);
+        if (!d || d.payloadLitres <= 0) return;
+        const litres = Math.min(d.payloadLitres, Math.max(80, d.payloadMax / 6));
+        debits.set(id, litres);
+        const salvo = world.releaseSalvo({
+          count, litresEach: litres / count, kind,
+          onSettled: (v) => {
+            const target = sim.massNear(v.x, v.z, window);
+            if (!target.id) return useTelemetry.getState().set({ lastDropKnockdownMW: 0, lastDropQuality: 0, lastDropAt: performance.now() });
+            const quality = Math.min(1, (v.hot / v.landed) * 1.5);
+            const mw = useGame.getState().tacticalDrop(target.id, litres, 0.4 + 0.8 * quality);
+            fx.punch = Math.max(fx.punch, quality * 0.8);
+            rig.trauma = Math.min(1, rig.trauma + quality * 0.35);
+            useTelemetry.getState().set({ lastDropKnockdownMW: mw, lastDropQuality: quality, lastDropAt: performance.now() });
+          },
+        });
+        rig.emitters.push({ salvo, left: count, total: count, from });
+      });
+      // Debit at release so the gauge reacts to the button, not the splash.
+      useGame.setState((g) => ({ drones: g.drones.map((d) => (debits.has(d.id) ? { ...d, payloadLitres: Math.max(0, d.payloadLitres - debits.get(d.id)!) } : d)) }));
+      s.vy += 5; // the frame jumps as the weight leaves
+      rig.trauma = Math.min(1, rig.trauma + 0.22);
+    }
+    const tint = fleet.drone.suppressant === 'retardant' ? [0.86, 0.13, 0.12] : fleet.drone.suppressant === 'foam' ? [0.95, 0.97, 1] : [0.62, 0.78, 0.88];
+    for (const e of rig.emitters) {
+      const n = Math.min(e.left, Math.ceil((e.total / 0.42) * dt));
+      const p = e.from === 0 ? rig.tmp.set(s.x, s.y - 4, s.z) : rig.tmp.copy(rig.wing[e.from - 1] ?? rig.cam).setY((rig.wing[e.from - 1]?.y ?? s.y) - 4);
+      const v = releaseVelocity(s);
+      for (let i = 0; i < n; i++) {
+        const back = Math.random() * dt, j = () => (Math.random() - 0.5) * 2;
+        const ok = pool.spawn(Kind.Drop, p.x - s.vx * back + j() * 1.6, p.y + j(), p.z - s.vz * back + j() * 1.6, v[0] + j() * 5.5, v[1] + j() * 5, v[2] + j() * 5.5, 0.85 + Math.random() * 1.25, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], e.salvo);
+        // Pool full: land it unseen so the physics and the credit stay right.
+        if (!ok) settleUnseen(world, e.salvo, hit.x + j() * 18, hit.z + j() * 18);
+        else if (i % 4 === 0) pool.spawn(Kind.Mist, p.x, p.y - 2, p.z, v[0] * 0.7 + j() * 7, v[1] * 0.5, v[2] * 0.7 + j() * 7, 2.2 + Math.random() * 3, 0.8 + Math.random() * 1.1, tint[0], tint[1], tint[2], Math.random());
+      }
+      e.left -= n;
+    }
+    rig.emitters = rig.emitters.filter((e) => e.left > 0);
+
+    // Refill: skim the river, or hover at the truck on real maps.
+    const overWater = !world.real && Math.abs(riverDistance(s.x, s.z, world.seed)) < RIVER_HALF_WIDTH + 12;
+    const scooping = (overWater ? agl < SCOOP_ALTITUDE : !!pad && Math.hypot(s.x - pad.x, s.z - pad.z) < 55 && agl < 45) && load < 1;
+    if (scooping) st.refillTactical(SCOOP_RATE * dt);
+
+    // Rotor wash: rings on water, dust on land.
+    const washTo = Math.max(0, 1 - agl / 34);
+    rig.wash += (washTo - rig.wash) * Math.min(1, dt * 4);
+    wash.set(s.x, s.z, rig.wash);
+    rig.dust += dt * rig.wash * (scooping ? 90 : 26);
+    for (; rig.dust > 1; rig.dust--) {
+      const a = Math.random() * 6.283, r = 5 + Math.random() * 9, sp = 9 + Math.random() * 12;
+      const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+      const c = overWater ? [0.8, 0.86, 0.9] : [0.5, 0.42, 0.33];
+      pool.spawn(Kind.Dust, x, ground(x, z) + 1, z, Math.cos(a) * sp + s.vx * 0.35, scooping ? 5 + Math.random() * 9 : 1.5, Math.sin(a) * sp + s.vz * 0.35, 2 + Math.random() * 3, 0.7 + Math.random() * 0.9, c[0], c[1], c[2], Math.random());
+    }
+
+    // Survivors
     let nearCiv = false;
-    if (s.pos.y - ground < 30) {
+    if (agl < 30) {
       for (const c of civilians) {
-        if (c.rescued) continue;
-        const d = Math.hypot(c.x - s.pos.x, c.z - s.pos.z);
-        if (d < 40) {
-          nearCiv = true;
-          if (k.has('r')) {
-            s.rescueHold += dt;
-            if (s.rescueHold > 1.5) {
-              s.rescueHold = 0;
-              setCivilians((cs) => cs.map((x) => (x.id === c.id ? { ...x, rescued: true } : x)));
-              useGame.getState().rescueCivilian();
-            }
+        if (c.rescued || Math.hypot(c.x - s.x, c.z - s.z) >= 40) continue;
+        nearCiv = true;
+        if (k.has('r')) {
+          rig.rescueHold += dt;
+          if (rig.rescueHold > 1.5) {
+            rig.rescueHold = 0;
+            setCivilians((cs) => cs.map((x) => (x.id === c.id ? { ...x, rescued: true } : x)));
+            st.rescueCivilian();
           }
-          break;
         }
+        break;
       }
     }
-    if (!nearCiv || !k.has('r')) s.rescueHold = 0;
+    if (!nearCiv || !k.has('r')) rig.rescueHold = 0;
 
+    updateCamera(camera as PerspectiveCamera, rig, s, { mode: mode.current, speed: speed / (spec.maxSpeed * terrain.speedScale), heat, time, dt: Math.min(dtRaw, 0.05), ground, real: terrain.real, front: sim.fronts.find((f) => f.id === near.id) });
+    fx.scan.set(s.x, s.y, s.z);
+
+    // HUD at 15 Hz: smooth to read, and React stays out of the frame loop.
+    if (time < rig.nextHud) return;
+    rig.nextHud = time + 1 / 15;
+    const water = nearestRefill(world, s, pad);
     useTelemetry.getState().set({
-      altitude: s.pos.y - ground,
-      airspeed: s.speed * 3.6,
-      heading: ((s.yaw * 180) / Math.PI + 360) % 360,
-      targetFireId: nearest?.fire.id ?? null,
-      targetDistance: nd,
-      reticleLocked,
+      altitude: agl,
+      airspeed: speed * 3.6,
+      heading: ((Math.atan2(rig.fwd.x, -rig.fwd.z) * 180) / Math.PI + 360) % 360,
+      targetFireId: near.id ?? nearestFire(fires, s.x, s.z),
+      targetDistance: Math.min(...sim.fronts.filter((f) => f.mass > 1).map((f) => Math.max(0, Math.hypot(f.x - s.x, f.z - s.z) - f.radius))),
+      reticleLocked: near.mass > 1.5,
+      aim,
+      scooping,
+      waterBearing: water.bearing,
+      waterDistance: water.distance,
       nearCivilian: nearCiv,
       civiliansRemaining: civilians.filter((c) => !c.rescued).length,
-      x: s.pos.x,
-      z: s.pos.z,
+      x: s.x,
+      z: s.z,
     });
   });
 
   return (
     <>
-      <group ref={group}>
-        <group scale={4} rotation={[0, Math.PI, 0]}>
+      <group ref={(g) => { bodies.current[0] = g; }}>
+        <group scale={DRONE_SCALE}>
           <DroneModel country={drone.country} vision={vision} />
         </group>
-        {/* Targeting laser (USA PinPoint / DEU precision) */}
-        <mesh position={[0, -8, 0]}>
-          <cylinderGeometry args={[0.12, 0.12, 16, 6]} />
-          <meshBasicMaterial color={vision === 'ir' ? '#ffffff' : '#5ef2ff'} transparent opacity={0.35} />
-        </mesh>
-        <pointLight color={vision === 'ir' ? '#ffffff' : fleet.drone.livery.accent} intensity={200} distance={120} />
       </group>
-      {drops.map((d) => (
-        <group key={d.id} position={d.pos.toArray()}>
-          {d.splash > 0 ? (
-            <mesh rotation={[-Math.PI / 2, 0, 0]} scale={1 + (0.9 - d.splash) * 3}>
-              <ringGeometry args={[6, 12, 24]} />
-              <meshBasicMaterial color={fleet.drone.suppressant === 'retardant' ? '#ff4d6d' : vision === 'ir' ? '#222' : '#7fd8ff'} transparent opacity={d.splash} />
-            </mesh>
-          ) : (
-            <mesh>
-              <sphereGeometry args={[2.2 + d.litres / 300, 8, 8]} />
-              <meshStandardMaterial color={fleet.drone.suppressant === 'retardant' ? '#ff4d6d' : '#7fd8ff'} transparent opacity={0.85} />
-            </mesh>
-          )}
+      {wings.map((id, i) => (
+        <group key={id} ref={(g) => { bodies.current[i + 1] = g; }}>
+          <group scale={DRONE_SCALE}>
+            <DroneModel country={drone.country} vision={vision} />
+          </group>
         </group>
       ))}
+      <primitive object={ring.mesh} />
+      {pad && <ResupplyPad x={pad.x} z={pad.z} country={drone.country} />}
     </>
   );
+}
+
+function ResupplyPad({ x, z, country }: { x: number; z: number; country: DroneUnit['country'] }) {
+  const world = useWorld();
+  const g = useRef<Group>(null);
+  useFrame(() => g.current?.position.set(x, world.field.at(x, z), z));
+  return (
+    <group ref={g} scale={9}>
+      <CarrierModel country={country} selected />
+    </group>
+  );
+}
+
+function settleUnseen(world: World, id: number, x: number, z: number) {
+  const v = world.salvos.get(id);
+  if (!v) return;
+  v.hot += world.sim.deposit(x, z, v.litresEach, v.kind);
+  v.x += x;
+  v.z += z;
+  v.landed++;
+  v.pending--;
+}
+
+const nearestFire = (fires: LocalFire[], x: number, z: number) => [...fires].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]?.fire.id ?? null;
+
+/** Closest place to refill, as a bearing from the nose (deg, + right) and a distance. */
+function nearestRefill(world: World, s: FlightState, pad: { x: number; z: number } | null) {
+  let tx = s.x, tz = s.z;
+  if (pad) {
+    tx = pad.x;
+    tz = pad.z;
+  } else {
+    // Walk down the river's distance field; its gradient is the way to the channel.
+    for (let i = 0; i < 3; i++) {
+      const d = riverDistance(tx, tz, world.seed), gx = (riverDistance(tx + 5, tz, world.seed) - d) / 5, gz = (riverDistance(tx, tz + 5, world.seed) - d) / 5, l = Math.hypot(gx, gz) || 1;
+      tx -= (gx / l) * d;
+      tz -= (gz / l) * d;
+    }
+  }
+  const a = Math.atan2(tx - s.x, tz - s.z) - s.yaw;
+  return { bearing: (-Math.atan2(Math.sin(a), Math.cos(a)) * 180) / Math.PI, distance: Math.hypot(tx - s.x, tz - s.z) };
+}
+
+interface CameraRig { cam: Vector3; look: Vector3; fwd: Vector3; tmp: Vector3; trauma: number; orbit: number }
+
+function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState, o: { mode: CameraMode; speed: number; heat: number; time: number; dt: number; ground: (x: number, z: number) => number; real: boolean; front?: { x: number; z: number } }) {
+  const { fwd } = rig, back = o.real ? 60 : 44;
+  let stiff = 5.2, fov = 58 + Math.min(1.8, o.speed) * 9;
+  if (o.mode === 'chase') {
+    // Swings wide in turns and drops back under boost, so speed reads.
+    const swing = -s.yawRate * 7;
+    rig.tmp.set(s.x - fwd.x * back * (1 + o.speed * 0.1) - fwd.z * swing, s.y + back * 0.36, s.z - fwd.z * back * (1 + o.speed * 0.1) + fwd.x * swing);
+  } else if (o.mode === 'cinema') {
+    rig.orbit += o.dt * 0.14;
+    const a = s.yaw + Math.PI + Math.sin(rig.orbit) * 1.9;
+    rig.tmp.set(s.x + Math.sin(a) * back * 0.95, s.y + back * (0.12 + 0.2 * Math.sin(rig.orbit * 0.7)), s.z + Math.cos(a) * back * 0.95);
+    fov = 44;
+    stiff = 3;
+  } else {
+    rig.tmp.set(s.x + fwd.x * 8, s.y - 3, s.z + fwd.z * 8);
+    fov = 74;
+    stiff = 40;
+  }
+  // Move with the drone, then ease the offset: no rubber-banding at speed, at any frame rate.
+  rig.cam.x += s.vx * o.dt;
+  rig.cam.y += s.vy * o.dt;
+  rig.cam.z += s.vz * o.dt;
+  rig.cam.lerp(rig.tmp, 1 - Math.exp(-stiff * o.dt));
+  rig.cam.y = Math.max(rig.cam.y, o.ground(rig.cam.x, rig.cam.z) + 4);
+
+  if (o.mode === 'cinema') rig.tmp.set(s.x + (o.front ? (o.front.x - s.x) * 0.06 : 0), s.y, s.z + (o.front ? (o.front.z - s.z) * 0.06 : 0));
+  else rig.tmp.set(s.x + fwd.x * 95, s.y - (o.mode === 'nose' ? 45 : 14), s.z + fwd.z * 95);
+  rig.look.x += s.vx * o.dt;
+  rig.look.y += s.vy * o.dt;
+  rig.look.z += s.vz * o.dt;
+  rig.look.lerp(rig.tmp, 1 - Math.exp(-7 * o.dt));
+
+  rig.trauma = Math.max(0, rig.trauma - o.dt * 1.5);
+  const shake = Math.min(1, rig.trauma * rig.trauma + o.heat * 0.22) * 2.4, t = o.time * 21;
+  camera.position.set(rig.cam.x + Math.sin(t * 1.1) * shake, rig.cam.y + Math.sin(t * 1.37 + 2) * shake, rig.cam.z + Math.sin(t * 0.93 + 4) * shake);
+  camera.lookAt(rig.look);
+  camera.rotateZ(-s.roll * (o.mode === 'nose' ? 0.8 : 0.16) + Math.sin(t * 0.8) * shake * 0.006);
+  if (Math.abs(camera.fov - fov) > 0.05) {
+    camera.fov += (fov - camera.fov) * (1 - Math.exp(-3 * o.dt));
+    camera.updateProjectionMatrix();
+  }
+}
+
+const RADAR_RANGE = 1000;
+
+/** Nose-up picture of the fire grid around the drone: burn scar, flame front, wet and coated ground, water, people. */
+function paintRadar(ctx: CanvasRenderingContext2D, size: number, world: World, s: FlightState, fires: LocalFire[], structures: LocalStructure[], civilians: Civilian[], pad: { x: number; z: number } | null) {
+  const { sim, seed, real } = world, N = 72, px = size / N, tex = sim.tex;
+  const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), half = size / 2, k = half / RADAR_RANGE;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(half, half, half - 1, 0, 7);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(8,16,20,0.72)';
+  ctx.fillRect(0, 0, size, size);
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const r = ((i + 0.5) / N - 0.5) * 2 * RADAR_RANGE, f = (0.5 - (j + 0.5) / N) * 2 * RADAR_RANGE;
+      const x = s.x + sin * f - cos * r, z = s.z + cos * f + sin * r, c = sim.index(x, z);
+      let col = '';
+      if (c >= 0) {
+        const o = c * 4;
+        if (tex[o] > 40) col = tex[o] > 130 ? '#ffd27a' : '#ff6a1f';
+        else if (tex[o + 3] > 70) col = '#d8485a';
+        else if (tex[o + 2] > 60) col = '#3f9fd0';
+        else if (tex[o + 1] > 90) col = '#3a1d14';
+      }
+      if (!col && !real && Math.abs(riverDistance(x, z, seed)) < RIVER_HALF_WIDTH) col = '#1f6f9c';
+      if (col) {
+        ctx.fillStyle = col;
+        ctx.fillRect(i * px, j * px, px + 0.6, px + 0.6);
+      }
+    }
+  const plot = (x: number, z: number): [number, number] => {
+    const dx = x - s.x, dz = z - s.z, f = dx * sin + dz * cos, r = -dx * cos + dz * sin;
+    const l = Math.hypot(f, r), c = l > RADAR_RANGE * 0.93 ? (RADAR_RANGE * 0.93) / l : 1;
+    return [half + r * k * c, half - f * k * c];
+  };
+  const dot = (x: number, z: number, colour: string, w: number, square = false) => {
+    const [a, b] = plot(x, z);
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    if (square) ctx.rect(a - w, b - w, w * 2, w * 2);
+    else ctx.arc(a, b, w, 0, 7);
+    ctx.fill();
+  };
+  for (const f of world.sim.fronts) if (f.mass > 1 && fires.some((q) => q.fire.id === f.id) && Math.hypot(f.x - s.x, f.z - s.z) > RADAR_RANGE) dot(f.x, f.z, '#ff6a1f', 3.5);
+  for (const b of structures) dot(b.x, b.z, '#ffd54f', 3.2, true);
+  for (const c of civilians) if (!c.rescued) dot(c.x, c.z, '#7dffb3', 2.6);
+  if (pad) dot(pad.x, pad.z, '#5ef2ff', 4, true);
+  ctx.strokeStyle = 'rgba(94,242,255,0.28)';
+  for (const q of [0.33, 0.66]) {
+    ctx.beginPath();
+    ctx.arc(half, half, half * q, 0, 7);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(half, half - 7);
+  ctx.lineTo(half + 5, half + 6);
+  ctx.lineTo(half, half + 3);
+  ctx.lineTo(half - 5, half + 6);
+  ctx.fill();
+  ctx.restore();
 }

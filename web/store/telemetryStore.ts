@@ -12,6 +12,16 @@ interface Telemetry {
   nearCivilian: boolean;
   civiliansRemaining: number;
   lastDropKnockdownMW: number;
+  /** How much of the last drop landed on flame, 0–1; `lastDropAt` (ms) re-triggers the readout. */
+  lastDropQuality: number;
+  lastDropAt: number;
+  /** Burning mass inside the predicted footprint, 0–1. */
+  aim: number;
+  /** Over open water and low enough to fill the tank. */
+  scooping: boolean;
+  /** Bearing (deg, relative to the nose) and distance (m) to the nearest refill. */
+  waterBearing: number;
+  waterDistance: number;
   /** Local arena position (m) for the tactical minimap / debugging. */
   x: number;
   z: number;
@@ -29,8 +39,17 @@ export const useTelemetry = create<Telemetry>((set) => ({
   nearCivilian: false,
   civiliansRemaining: 0,
   lastDropKnockdownMW: 0,
+  lastDropQuality: 0,
+  lastDropAt: 0,
+  aim: 0,
+  scooping: false,
+  waterBearing: 0,
+  waterDistance: 0,
   x: 0,
   z: 0,
   mapStatus: 'off',
   set: (t) => set(t),
 }));
+
+/** Draws the tactical radar into a 2D context; set by the 3D scene, called by the HUD a few times a second. */
+export const radar: { paint: ((ctx: CanvasRenderingContext2D, size: number) => void) | null } = { paint: null };

@@ -53,7 +53,7 @@ export function toLand(x: number, z: number, seed: number, margin = RIVER_HALF_W
 export function terrainHeight(x: number, z: number, seed = 11): number {
   const n = fbm(x / 900 + 10, z / 900 + 10, 5, seed);
   const ridge = fbm(x / 2600, z / 2600, 3, seed + 40);
-  let h = (n - 0.45) * 190 + (ridge - 0.5) * 230;
+  let h = (n - 0.5) * 230 + (ridge - 0.5) * 260;
   // Mountains rise outside the flyable arena so every horizon has a skyline.
   const r = Math.hypot(x, z);
   if (r > 1700) h += ridged(x / 2300 + 3, z / 2300 + 7, 5, seed + 80) * 980 * smoothstep(1700, 6800, r);
@@ -64,7 +64,7 @@ export function terrainHeight(x: number, z: number, seed = 11): number {
   const d = Math.abs(riverDistance(x, z, seed));
   if (d < 760) {
     const bank = smoothstep(RIVER_HALF_WIDTH, 760, d);
-    const floor = WATER_LEVEL + 7 + Math.max(0, n - 0.45) * 26;
+    const floor = WATER_LEVEL + 7 + Math.max(0, n - 0.4) * 26;
     h = floor + (Math.max(h, floor) - floor) * bank;
     h += (WATER_LEVEL - 9 - h) * (1 - smoothstep(RIVER_HALF_WIDTH * 0.55, RIVER_HALF_WIDTH + 34, d));
   }
@@ -74,6 +74,6 @@ export function terrainHeight(x: number, z: number, seed = 11): number {
 /** Forest density 0..1 at a point; shared by tree placement, the ground shader's canopy tint and the fire's fuel map. */
 export function forestDensity(x: number, z: number, seed: number): number {
   const d = Math.abs(riverDistance(x, z, seed));
-  const open = smoothstep(0.36, 0.56, fbm(x / 420 + 31, z / 420 + 17, 3, seed + 200));
+  const open = smoothstep(0.42, 0.58, fbm(x / 420 + 31, z / 420 + 17, 3, seed + 200));
   return open * smoothstep(RIVER_HALF_WIDTH + 26, RIVER_HALF_WIDTH + 80, d);
 }

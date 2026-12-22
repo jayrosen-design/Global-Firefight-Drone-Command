@@ -4,9 +4,23 @@ import { useFrame } from '@react-three/fiber';
 import { haversineKm, type LatLon } from '@/lib/geo/wgs84';
 import type { Fire } from '@/lib/engine/fire';
 import type { Scenario } from '@/lib/config/scenarios';
-import type { LocalFire } from './TacticalFires';
-import type { LocalStructure } from './Structures';
 import { useTacticalTerrain } from './TacticalWorld';
+
+export interface LocalFire {
+  fire: Fire;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface LocalStructure {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+  valueUSD: number;
+}
 
 /**
  * Projects nearby fires and the scenario's protected structures into the local
@@ -24,13 +38,18 @@ export function useLocalPlacements(origin: LatLon, scenario: Scenario | null, al
     [origin, rangeKm, allFires.length, allFires.map((f) => f.extinguished).join()],
   );
 
-  const place = () =>
-    nearby.map<LocalFire>((f) => {
-      const v = terrain.project({ lat: f.lat, lon: f.lon });
-      return { fire: f, x: v.x, y: v.y, z: v.z };
-    });
+  const locate = (p: LatLon) => {
+    const v = terrain.project(p);
+    const [x, z] = terrain.settle(v.x, v.z);
+    return { x, y: x === v.x && z === v.z ? v.y : terrain.height(x, z), z };
+  };
+  const place = () => nearby.map<LocalFire>((f) => ({ fire: f, ...locate(f) }));
+  const placeStructures = () =>
+    (scenario?.objectives ?? [])
+      .filter((o) => o.protect && haversineKm(origin, o.protect) < rangeKm)
+      .map<LocalStructure>((o) => ({ id: o.id, label: o.protect!.label, valueUSD: o.protect!.valueUSD, ...locate(o.protect!) }));
   const [fires, setFires] = useState<LocalFire[]>(place);
-  const [structures, setStructures] = useState<LocalStructure[]>([]);
+  const [structures, setStructures] = useState<LocalStructure[]>(placeStructures);
   const nextSettle = useRef(0);
 
   useFrame(({ clock }) => {
@@ -39,12 +58,7 @@ export function useLocalPlacements(origin: LatLon, scenario: Scenario | null, al
     const next = place();
     if (next.length !== fires.length || next.some((n, i) => Math.abs(n.y - fires[i].y) > 0.5 || n.fire.id !== fires[i].fire.id)) setFires(next);
     if (scenario) {
-      const s = scenario.objectives
-        .filter((o) => o.protect && haversineKm(origin, o.protect) < rangeKm)
-        .map<LocalStructure>((o) => {
-          const v = terrain.project({ lat: o.protect!.lat, lon: o.protect!.lon });
-          return { id: o.id, label: o.protect!.label, x: v.x, y: v.y, z: v.z, valueUSD: o.protect!.valueUSD, critical: true };
-        });
+      const s = placeStructures();
       if (s.length !== structures.length || s.some((n, i) => Math.abs(n.y - structures[i].y) > 0.5)) setStructures(s);
     }
   });

@@ -1,83 +1,177 @@
 'use client';
+import { useEffect, useRef, useState } from 'react';
 import { useGame, type VisionMode } from '@/store/gameStore';
-import { useTelemetry } from '@/store/telemetryStore';
+import { radar, useTelemetry } from '@/store/telemetryStore';
 import { FLEETS } from '@/lib/config/fleets';
+import { finalScore, fmtUSD, totalSuppressionCost } from '@/lib/engine/economics';
+import { TIERS, useQuality } from '@/lib/render/quality';
 import { Flag } from './Flag';
+import { Toasts } from './Toasts';
 import { MAP_ROUTE, MAP_ROUTE_LABEL } from '@/lib/config/tiles';
 
 const MODES: { id: VisionMode; label: string }[] = [
-  { id: 'standard', label: 'STANDARD' },
-  { id: 'ir', label: 'IR WHITE-HOT' },
-  { id: 'lidar', label: 'LIDAR CLOUD' },
+  { id: 'standard', label: 'STD' },
+  { id: 'ir', label: 'THERMAL' },
+  { id: 'lidar', label: 'LIDAR' },
 ];
+const RADAR = 172;
 
+/** Flight HUD. Re-renders on telemetry (15 Hz), never on the simulation tick. */
 export function TacticalHUD() {
   const droneId = useGame((s) => s.tacticalDroneId);
-  const drone = useGame((s) => s.drones.find((d) => d.id === droneId));
   const vision = useGame((s) => s.visionMode);
-  const setVision = useGame((s) => s.setVisionMode);
-  const exit = useGame((s) => s.exitTactical);
-  const fires = useGame((s) => s.fires);
+  const paused = useGame((s) => s.paused);
   const t = useTelemetry();
+  const { fires, drones, ledger, budgetUSD, scenario, setVisionMode, exitTactical, endMission, togglePause } = useGame.getState();
+  const [help, setHelp] = useState(true);
+  useEffect(() => {
+    // Controls show on the way in, then get out of the picture; H brings them back.
+    const hide = window.setTimeout(() => setHelp(false), 14000);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'h') setHelp((v) => !v);
+      if (e.key.toLowerCase() === 'p') useGame.getState().togglePause();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(hide);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  const drone = drones.find((d) => d.id === droneId);
   if (!drone) return null;
   const fleet = FLEETS[drone.country];
   const target = fires.find((f) => f.id === t.targetFireId);
-  const payloadPct = Math.round((drone.payloadLitres / drone.payloadMax) * 100);
+  const perDrop = Math.max(80, drone.payloadMax / 6), pips = Math.max(1, Math.ceil(drone.payloadMax / perDrop));
+  const full = drone.payloadLitres / perDrop, pct = Math.round((drone.payloadLitres / drone.payloadMax) * 100);
+  const empty = drone.payloadLitres <= 0.5;
+  const score = finalScore(ledger), left = budgetUSD - totalSuppressionCost(ledger);
   const cls = vision === 'ir' ? 'thud thud--ir' : vision === 'lidar' ? 'thud thud--lidar' : 'thud';
+  const refill = MAP_ROUTE.kind.startsWith('google') && t.mapStatus === 'ready' ? 'hover over your carrier' : 'skim the river';
 
   return (
     <div className={`${cls} pointer-events-none absolute inset-0 z-30`}>
-      {/* Vision overlay tint */}
       <div className="thud__tint" />
-      {/* Reticle */}
-      <div className={`reticle ${t.reticleLocked ? 'reticle--locked' : ''}`}>
-        <div className="reticle__ring" />
-        <div className="reticle__cross" />
-        <div className="reticle__label">{t.reticleLocked ? `DROP WINDOW · ${target?.label ?? 'TARGET'} · ${target ? target.frp.toFixed(0) : '—'} MW` : 'NO TARGET IN DROP WINDOW'}</div>
-        {t.lastDropKnockdownMW > 0 && <div className="reticle__hit">−{t.lastDropKnockdownMW.toFixed(0)} MW</div>}
-      </div>
-      {/* Left telemetry */}
-      <div className="glass thud__panel thud__panel--left pointer-events-auto">
-        <div className="panel__title"><Flag code={drone.country} /> {drone.callSign} · {fleet.drone.model}</div>
-        <div className="panel__sub">{fleet.drone.livery.description}</div>
-        <Gauge label="ALTITUDE" value={`${t.altitude.toFixed(0)} m AGL`} pct={Math.min(100, t.altitude / 6)} />
-        <Gauge label="AIRSPEED" value={`${t.airspeed.toFixed(0)} km/h`} pct={Math.min(100, (t.airspeed / (fleet.drone.tactical.maxSpeed * 3.6 * 1.8)) * 100)} />
-        <Gauge label="BATTERY" value={`${drone.battery.toFixed(0)}%`} pct={drone.battery} warn={drone.battery < 25} />
-        <Gauge label={`SUPPRESSANT · ${fleet.drone.suppressant.toUpperCase()}`} value={`${payloadPct}% · ${Math.round(drone.payloadLitres)} L`} pct={payloadPct} warn={payloadPct < 20} />
-        <div className="mt-2 text-[11px] text-white/60">HDG {t.heading.toFixed(0).padStart(3, '0')}° · TARGET {Number.isFinite(t.targetDistance) ? `${(t.targetDistance / 1000).toFixed(2)} km` : '—'}</div>
-      </div>
-      {/* Right: vision + abilities */}
-      <div className="glass thud__panel thud__panel--right pointer-events-auto">
-        <div className="panel__title">VISION MODE <span className="text-white/40">(V)</span></div>
-        <div className="mt-1 flex flex-col gap-1">
-          {MODES.map((m) => (
-            <button key={m.id} className={`btn btn--xs ${vision === m.id ? 'btn--active' : ''}`} onClick={() => setVision(m.id)}>{m.label}</button>
-          ))}
+
+      <header className="fhud__top">
+        <div className="fhud__unit">
+          <Flag code={drone.country} h={13} /> <b>{drone.callSign}</b>
+          <span>{fleet.drone.model}{drone.swarmSize > 1 ? ` · sortie of ${drone.swarmSize}` : ''}</span>
         </div>
-        <div className="panel__title mt-3">ABILITIES</div>
-        <ul className="mt-1 space-y-1 text-[11px]">
-          {fleet.drone.abilities.map((a) => (<li key={a.id} className="chip block text-left" title={a.description}>{a.name}</li>))}
-        </ul>
-        <button className="btn mt-3 w-full" onClick={exit}>GLOBAL RTS VIEW (ESC)</button>
+        {target && (
+          <div className="fhud__boss" aria-label="Target fire">
+            <div className="fhud__boss-row">
+              <b>{target.label ?? 'ACTIVE FIRE'}</b>
+              <span>{target.extinguished ? 'OUT' : `${target.frp.toFixed(0)} MW${target.contained ? ' · CONTAINED' : target.holdSec > 0 ? ' · HELD' : ' · SPREADING'}`}</span>
+            </div>
+            <div className="fhud__bar"><i style={{ width: `${Math.min(100, (target.frp / target.initialFrp) * 100)}%` }} /></div>
+          </div>
+        )}
+        <div className="fhud__money">
+          <span>SCORE <b className={score >= 0 ? 'is-good' : 'is-bad'}>{fmtUSD(score)}</b></span>
+          <span>BUDGET <b>{fmtUSD(left)}</b></span>
+          <span>{fires.filter((f) => f.extinguished).length}/{fires.length} OUT</span>
+        </div>
+      </header>
+
+      <div className={`pip ${t.aim > 0.35 ? 'pip--hot' : ''}`} aria-hidden />
+      {t.lastDropAt > 0 && <HitReadout key={t.lastDropAt} mw={t.lastDropKnockdownMW} quality={t.lastDropQuality} />}
+
+      <div className="fhud__prompt" role="status">
+        {t.nearCivilian ? <span className="thud__alert">SURVIVOR BELOW — HOLD <kbd>R</kbd> TO EXTRACT</span>
+          : t.scooping ? <span>FILLING TANK <b>{pct}%</b></span>
+          : empty ? <span className="thud__alert"><i className="fhud__arrow" style={{ transform: `rotate(${t.waterBearing}deg)` }}>▲</i> TANK EMPTY — {refill.toUpperCase()} · {fmtDist(t.waterDistance)}</span>
+          : t.aim > 0.35 ? <span className="fhud__drop">ON TARGET — <kbd>SPACE</kbd> TO DROP</span>
+          : ledger.drops === 0 ? <span>Put the ring on the flames, then press <kbd>SPACE</kbd></span>
+          : null}
       </div>
-      {/* Bottom prompt */}
-      <div className="thud__prompt">
-        {t.nearCivilian ? <span className="thud__alert">▣ PERSONNEL IN RANGE — HOLD R TO EXTRACT</span> : <span>W/S THROTTLE · A/D YAW · Q/E ALT · SHIFT BOOST · SPACE DROP · R EXTRACT · V VISION</span>}
-        <span className="ml-4 text-white/50">SURVIVORS REMAINING {t.civiliansRemaining}</span>
-      </div>
+
+      <section className="fhud__left">
+        <Radar />
+        <div className="fhud__refill"><i className="fhud__arrow" style={{ transform: `rotate(${t.waterBearing}deg)` }}>▲</i> REFILL {fmtDist(t.waterDistance)}</div>
+      </section>
+
+      <section className="fhud__gauges">
+        <Read k="ALT" v={t.altitude.toFixed(0)} u="m" warn={t.altitude < 12 && !t.scooping} />
+        <Read k="SPEED" v={t.airspeed.toFixed(0)} u="km/h" />
+        <Read k="HDG" v={t.heading.toFixed(0).padStart(3, '0')} u="°" />
+        <div className="fhud__tank">
+          <div className="fhud__k">{fleet.drone.suppressant.toUpperCase()} <span>{Math.round(drone.payloadLitres)} L</span></div>
+          <div className="fhud__pips">
+            {Array.from({ length: pips }, (_, i) => <i key={i}><em style={{ width: `${Math.max(0, Math.min(1, full - i)) * 100}%` }} /></i>)}
+          </div>
+        </div>
+        <Read k="BATTERY" v={drone.battery.toFixed(0)} u="%" warn={drone.battery < 20} />
+      </section>
+
+      <section className="fhud__right pointer-events-auto">
+        <div className="fhud__seg" role="group" aria-label="Sensor">
+          {MODES.map((m) => <button key={m.id} className={vision === m.id ? 'is-on' : ''} onClick={() => setVisionMode(m.id)}>{m.label}</button>)}
+        </div>
+        <Graphics />
+        <div className="fhud__seg">
+          <button onClick={togglePause}>{paused ? 'RESUME' : 'PAUSE'}</button>
+          <button onClick={exitTactical}>GLOBE · ESC</button>
+          <button className="is-warn" onClick={endMission}>END</button>
+        </div>
+      </section>
+
+      {help && (
+        <aside className="fhud__help glass">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly</div>
+          <div><kbd>Q</kbd><kbd>E</kbd> down / up</div>
+          <div><kbd>SHIFT</kbd> boost</div>
+          <div><kbd>SPACE</kbd> drop</div>
+          <div><kbd>R</kbd> lift a survivor out</div>
+          <div><kbd>V</kbd> sensor · <kbd>C</kbd> camera</div>
+          <div><kbd>H</kbd> hide this</div>
+        </aside>
+      )}
+      <Toasts />
+      {paused && <div className="fhud__paused">PAUSED</div>}
       {t.mapStatus === 'loading' && <div className="thud__mapstatus">◌ STREAMING {MAP_ROUTE_LABEL[MAP_ROUTE.kind]}…</div>}
       {t.mapStatus === 'failed' && <div className="thud__mapstatus thud__mapstatus--warn">⚠ MAP UNAVAILABLE — PROCEDURAL TERRAIN</div>}
-      {vision === 'ir' && <div className="thud__watermark">IR · WHITE HOT · {fleet.drone.abilities.some((a) => a.id === 'uxo') ? 'UXO SWEEP ACTIVE' : 'THERMAL IMAGING'}</div>}
-      {vision === 'lidar' && <div className="thud__watermark">LIDAR · POINT CLOUD · CANOPY PATHWAYS</div>}
+      <div className="fhud__mission">{scenario ? `${scenario.title} · ${scenario.year}` : 'FREE PLAY'} · {t.civiliansRemaining} survivor{t.civiliansRemaining === 1 ? '' : 's'} to find</div>
     </div>
   );
 }
 
-function Gauge({ label, value, pct, warn }: { label: string; value: string; pct: number; warn?: boolean }) {
+const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
+
+function Read({ k, v, u, warn }: { k: string; v: string; u: string; warn?: boolean }) {
   return (
-    <div className="mt-2">
-      <div className="flex justify-between text-[10px] tracking-widest text-white/60"><span>{label}</span><span className={warn ? 'text-rose-300' : 'text-white/90'}>{value}</span></div>
-      <div className="gauge"><div className={`gauge__fill ${warn ? 'gauge__fill--warn' : ''}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>
+    <div className={`fhud__read ${warn ? 'is-warn' : ''}`}>
+      <div className="fhud__k">{k}</div>
+      <div className="fhud__v">{v}<small>{u}</small></div>
+    </div>
+  );
+}
+
+function HitReadout({ mw, quality }: { mw: number; quality: number }) {
+  if (mw <= 0) return <div className="hit hit--miss">MISSED THE FIRE</div>;
+  const word = quality > 0.8 ? 'DIRECT HIT' : quality > 0.45 ? 'SOLID HIT' : 'EDGE OF THE FIRE';
+  return <div className={`hit ${quality > 0.8 ? 'hit--best' : ''}`}><b>−{mw.toFixed(0)} MW</b><span>{word}</span></div>;
+}
+
+/** Nose-up map painted straight from the fire simulation, 8 times a second. */
+function Radar() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const c = ref.current?.getContext('2d');
+      if (c) radar.paint?.(c, RADAR * 2);
+    }, 125);
+    return () => window.clearInterval(id);
+  }, []);
+  return <canvas ref={ref} className="fhud__radar" width={RADAR * 2} height={RADAR * 2} style={{ width: RADAR, height: RADAR }} aria-label="Radar: fire front, river, survivors" />;
+}
+
+function Graphics() {
+  const { mode, tier, setMode } = useQuality();
+  return (
+    <div className="fhud__seg" role="group" aria-label="Graphics quality">
+      <button className={mode === 'auto' ? 'is-on' : ''} onClick={() => setMode('auto')} title={`Adapts to your device (now ${tier})`}>AUTO</button>
+      {TIERS.map((q) => <button key={q} className={mode === q ? 'is-on' : ''} onClick={() => setMode(q)}>{q === 'medium' ? 'MED' : q.toUpperCase()}</button>)}
     </div>
   );
 }

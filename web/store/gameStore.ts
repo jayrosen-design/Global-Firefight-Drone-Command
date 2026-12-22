@@ -9,7 +9,7 @@ import { buildFallbackFeed } from '@/lib/data/fallback-fires';
 import { haversineKm, type LatLon } from '@/lib/geo/wgs84';
 import { applyDrop, BALANCE, createScenarioFires, fireFromHotspot, stepFire, type Fire } from '@/lib/engine/fire';
 import { createCarrier, stepCarrier, type CarrierVehicle } from '@/lib/engine/CarrierVehicle';
-import { batteryDrainPerSec, createDrone, droneRangeKm, progressRate, type DroneUnit } from '@/lib/engine/DroneUnit';
+import { batteryDrainPerSec, createDrone, droneRangeKm, nextSortie, progressRate, type DroneUnit } from '@/lib/engine/DroneUnit';
 import { emptyLedger, totalSuppressionCost, type Ledger } from '@/lib/engine/economics';
 
 export type GameMode = 'menu' | 'rts' | 'tactical' | 'debrief';
@@ -115,7 +115,10 @@ interface GameState {
   enterTactical: (droneId?: string) => void;
   exitTactical: () => void;
   setVisionMode: (m: VisionMode) => void;
-  tacticalDrop: (fireId: string, litres: number, debitPayload?: boolean) => number;
+  /** Credit a piloted drop. The tank was debited at release; `effect` scales knock-down by how well it was placed. */
+  tacticalDrop: (fireId: string, litres: number, effect: number) => number;
+  /** Top up the piloted sortie's tanks by a fraction of capacity (river scoop or resupply pad). */
+  refillTactical: (fraction: number) => void;
   rescueCivilian: () => void;
   tick: (dtReal: number) => void;
   setTimeScale: (s: number) => void;
@@ -348,8 +351,9 @@ export const useGame = create<GameState>((set, get) => ({
       get().pushLog('Budget exhausted — no funds for another sortie.', 'alert');
       return false;
     }
+    const sortie = nextSortie();
     const newDrones: DroneUnit[] = [];
-    for (let i = 0; i < swarm; i++) newDrones.push(createDrone(carrier.country, carrier.id, origin, fireId, dest, distanceKm, i, swarm));
+    for (let i = 0; i < swarm; i++) newDrones.push(createDrone(carrier.country, carrier.id, origin, fireId, dest, distanceKm, i, swarm, sortie));
     const deployment = fleet.costs.deploymentUSD * swarm;
     set((st) => ({
       drones: [...st.drones, ...newDrones],
@@ -407,37 +411,50 @@ export const useGame = create<GameState>((set, get) => ({
       get().pushLog('No drone airborne — dispatch a drone before switching to tactical view.', 'alert');
       return;
     }
-    set({ mode: 'tactical', tacticalDroneId: id, timeScale: 6, selection: { type: 'drone', id } });
+    const lead = s.drones.find((d) => d.id === id)!;
+    set({
+      mode: 'tactical',
+      tacticalDroneId: id,
+      timeScale: 6,
+      selection: { type: 'drone', id },
+      // Taking the stick recalls a sortie that had turned for home.
+      drones: s.drones.map((d) => (sameSortie(d, lead) && d.state === 'returning' ? { ...d, state: 'onstation' as const, t: 1 } : d)),
+    });
   },
 
   exitTactical: () => set({ mode: 'rts', timeScale: 60, visionMode: 'standard' }),
   setVisionMode: (visionMode) => set({ visionMode }),
 
-  tacticalDrop: (fireId, litres, debitPayload = true) => {
+  tacticalDrop: (fireId, litres, effect) => {
     const s = get();
     const drone = s.drones.find((d) => d.id === s.tacticalDroneId);
     const fire = s.fires.find((f) => f.id === fireId);
-    if (!drone || !fire) return 0;
+    if (!drone || !fire || litres <= 0) return 0;
     const fleet = FLEETS[drone.country];
-    const l = debitPayload ? Math.min(litres, drone.payloadLitres) : litres;
-    if (l <= 0) return 0;
-    const eff = SUPPRESSANT_EFFECTIVENESS[fleet.drone.suppressant];
+    const eff = SUPPRESSANT_EFFECTIVENESS[fleet.drone.suppressant] * effect;
     const fires = s.fires.map((f) => ({ ...f }));
     const target = fires.find((f) => f.id === fireId)!;
     const wasOut = target.extinguished;
-    const knocked = applyDrop(target, l, eff, fleet.drone.suppressant === 'retardant');
+    const knocked = applyDrop(target, litres, eff, fleet.drone.suppressant === 'retardant');
     const ledger = { ...s.ledger };
-    ledger.payloadCostUSD += l * fleet.costs.payloadPerLitreUSD;
-    ledger.litresDropped += l;
+    ledger.payloadCostUSD += litres * fleet.costs.payloadPerLitreUSD;
+    ledger.litresDropped += litres;
     ledger.drops += 1;
     if (!wasOut && target.extinguished) creditExtinguish(target, ledger, get().pushLog);
     set({
       fires,
       ledger,
-      drones: s.drones.map((d) => (d.id === drone.id ? { ...d, payloadLitres: debitPayload ? d.payloadLitres - l : d.payloadLitres, drops: d.drops + 1 } : d)),
+      drones: s.drones.map((d) => (d.id === drone.id ? { ...d, drops: d.drops + 1 } : d)),
     });
     return knocked;
   },
+
+  refillTactical: (fraction) =>
+    set((s) => {
+      const lead = s.drones.find((d) => d.id === s.tacticalDroneId);
+      if (!lead) return {};
+      return { drones: s.drones.map((d) => (sameSortie(d, lead) && d.payloadLitres < d.payloadMax ? { ...d, payloadLitres: Math.min(d.payloadMax, d.payloadLitres + d.payloadMax * fraction) } : d)) };
+    }),
 
   rescueCivilian: () => {
     set((s) => ({ ledger: { ...s.ledger, civiliansRescued: s.ledger.civiliansRescued + 1 } }));
@@ -466,6 +483,7 @@ export const useGame = create<GameState>((set, get) => ({
     for (const f of fires) stepFire(f, dt, s.windMph);
     for (const c of carriers) stepCarrier(c, dt);
 
+    const lead = s.mode === 'tactical' ? s.drones.find((d) => d.id === s.tacticalDroneId) : undefined;
     const drones: DroneUnit[] = [];
     for (const d0 of s.drones) {
       const d = { ...d0 };
@@ -487,13 +505,15 @@ export const useGame = create<GameState>((set, get) => ({
         case 'onstation':
         case 'suppressing': {
           d.orbit += dt * 0.35;
-          if (!fire || fire.extinguished) {
+          // The player decides when a piloted sortie goes home; only a flat battery ends it.
+          const piloted = !!lead && sameSortie(d, lead);
+          if (!piloted && (!fire || fire.extinguished)) {
             d.state = 'returning';
             d.t = 1;
             break;
           }
           d.dropCooldown -= dt;
-          if (d.dropCooldown <= 0 && d.payloadLitres > 0 && s.mode === 'rts') {
+          if (fire && d.dropCooldown <= 0 && d.payloadLitres > 0 && s.mode === 'rts') {
             // Coordinated drop: swarms release together; each drop is a fraction of payload.
             const litres = Math.min(d.payloadLitres, d.payloadMax / 3);
             const eff = SUPPRESSANT_EFFECTIVENESS[fleet.drone.suppressant] * (d.swarmSize > 1 ? 1.15 : 1);
@@ -509,10 +529,10 @@ export const useGame = create<GameState>((set, get) => ({
             if (d.swarmIndex === 0) logs.push([`${d.callSign} ${fleet.drone.suppressant} drop on ${fire.label ?? 'target'} — ${fire.frp.toFixed(0)} MW remaining.`, 'drop']);
             if (!wasOut && fire.extinguished) creditExtinguish(fire, ledger, (t, k) => logs.push([t, k ?? 'success']));
           }
-          if (d.payloadLitres <= 0 || d.battery < 20) {
+          if (piloted ? d.battery <= 0 : d.payloadLitres <= 0 || d.battery < 20) {
             d.state = 'returning';
             d.t = 1;
-            logs.push([`${d.callSign} RTB — ${d.payloadLitres <= 0 ? 'payload expended' : 'low battery'}.`, 'info']);
+            logs.push([`${d.callSign} RTB — ${!piloted && d.payloadLitres <= 0 ? 'payload expended' : 'low battery'}.`, 'info']);
           }
           break;
         }
@@ -577,6 +597,9 @@ export const useGame = create<GameState>((set, get) => ({
     });
   },
 }));
+
+/** Same launch: the lead and the swarm mates that fly with it. */
+export const sameSortie = (a: DroneUnit, b: DroneUnit) => a.id === b.id || (a.swarmSize > 1 && a.carrierId === b.carrierId && a.targetFireId === b.targetFireId && a.sortie === b.sortie);
 
 function creditExtinguish(fire: Fire, ledger: Ledger, log: (text: string, kind?: LogEntry['kind']) => void) {
   ledger.propertySavedUSD += fire.propertyRemainingUSD;

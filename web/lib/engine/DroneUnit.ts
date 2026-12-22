@@ -30,11 +30,15 @@ export interface DroneUnit {
   /** Index within a swarm sortie (0..n-1) for formation offsets. */
   swarmIndex: number;
   swarmSize: number;
+  /** Launch number shared by every drone of one swarm. */
+  sortie: number;
   drops: number;
 }
 
 const PREFIXES = ['GUARDIAN', 'EMBER', 'HAWK', 'ANGEL', 'RESCUE', 'EAGLE', 'TALON', 'PHOENIX'];
 let seq = 0;
+let sorties = 0;
+export const nextSortie = () => ++sorties;
 
 export function createDrone(
   country: CountryCode,
@@ -45,6 +49,7 @@ export function createDrone(
   distanceKm: number,
   swarmIndex: number,
   swarmSize: number,
+  sortie: number,
 ): DroneUnit {
   const spec = FLEETS[country].drone;
   seq++;
@@ -67,6 +72,7 @@ export function createDrone(
     dropCooldown: 4 + swarmIndex * 1.5,
     swarmIndex,
     swarmSize,
+    sortie,
     drops: 0,
   };
 }

@@ -15,8 +15,6 @@ import {
 import type { Object3D } from 'three';
 import { MAP_ROUTE } from '@/lib/config/tiles';
 import { buildTileBvh, enableBvhRaycast, getDracoLoader } from '@/lib/tiles/setup';
-import { applyVisionToTile, disposeVisionForTile } from '@/lib/tiles/vision';
-import type { VisionMode } from '@/store/gameStore';
 
 const M_PER_UNIT = 6371.0088 * 1000;
 
@@ -27,7 +25,6 @@ export interface WorldTilesProps {
   mode: 'globe' | 'tactical';
   /** Tactical origin (degrees). */
   origin?: { lat: number; lon: number };
-  vision?: VisionMode;
   errorTarget?: number;
   onTiles?: (tiles: TilesRendererImpl | null) => void;
   /** loading → ready once the root tileset arrives, or failed (root unreachable / no root within 20 s). */
@@ -41,10 +38,8 @@ export interface WorldTilesProps {
  * Real-world 3D tiles (God Eye's map stack) for both views. Route is chosen
  * from env at build time — see lib/config/tiles.ts.
  */
-export function WorldTiles({ mode, origin, vision = 'standard', errorTarget, onTiles, onStatus, onModel, children }: WorldTilesProps) {
+export function WorldTiles({ mode, origin, errorTarget, onTiles, onStatus, onModel, children }: WorldTilesProps) {
   const tilesRef = useRef<TilesRendererImpl | null>(null);
-  const visionRef = useRef<VisionMode>(vision);
-  visionRef.current = vision;
 
   useEffect(() => {
     enableBvhRaycast();
@@ -82,13 +77,6 @@ export function WorldTiles({ mode, origin, vision = 'standard', errorTarget, onT
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tiles]);
-
-  // Re-apply the vision mode to everything already streamed in.
-  useEffect(() => {
-    const t = tilesRef.current;
-    if (!t) return;
-    t.forEachLoadedModel((scene) => applyVisionToTile(scene, vision));
-  }, [vision]);
 
   const imagery = useMemo(() => {
     if (MAP_ROUTE.kind !== 'keyless') return null;
@@ -134,10 +122,8 @@ export function WorldTiles({ mode, origin, vision = 'standard', errorTarget, onT
       errorTarget={errorTarget}
       onLoadModel={({ scene }) => {
         buildTileBvh(scene);
-        applyVisionToTile(scene, visionRef.current);
         onModel?.(scene);
       }}
-      onDisposeModel={({ scene }) => disposeVisionForTile(scene)}
     >
       {pluginArgs.googleAuth && <TilesPlugin plugin={GoogleCloudAuthPlugin} args={pluginArgs.googleAuth} />}
       {pluginArgs.ionAuth && <TilesPlugin plugin={CesiumIonAuthPlugin} args={pluginArgs.ionAuth} />}

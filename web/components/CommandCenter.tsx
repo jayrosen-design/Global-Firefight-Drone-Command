@@ -52,12 +52,7 @@ export function CommandCenter() {
           <FeedPanel />
         </>
       )}
-      {mode === 'tactical' && (
-        <>
-          <TopBar />
-          <TacticalHUD />
-        </>
-      )}
+      {mode === 'tactical' && <TacticalHUD />}
       {mode === 'menu' && <CountrySelect />}
       {mode === 'debrief' && <Debrief />}
     </main>

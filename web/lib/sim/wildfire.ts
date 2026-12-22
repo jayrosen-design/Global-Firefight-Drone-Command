@@ -55,7 +55,7 @@ export class WildfireSim {
   readonly wet: Float32Array;
   readonly stain: Float32Array;
   /** RGBA8 mirror for the GPU: burn, char, wet, stain. */
-  readonly tex: Uint8Array;
+  readonly tex: Uint8Array<ArrayBuffer>;
   /** Bumped every simulation step, so renderers know when to re-upload. */
   version = 0;
   fronts: FireFront[] = [];
@@ -135,11 +135,14 @@ export class WildfireSim {
         const dx = this.cx(c) - src.x, dz = this.cx(j) - src.z;
         const d = Math.hypot(dx, dz) + 1e-3, a = Math.atan2(dz, dx);
         const down = (dx * windDir[0] + dz * windDir[1]) / d;
-        const r = r0 * (1 + 0.32 * down) * (1 + 0.16 * Math.sin(a * 3 + wobble[0]) + 0.1 * Math.sin(a * 5 + wobble[1]) + 0.07 * Math.sin(a * 11 + wobble[2]));
-        if (d > r + cell * 0.8 || this.fuel[i] < 0.05) continue;
+        const r = r0 * (1 + 0.34 * down) * (1 + 0.2 * Math.sin(a * 2 + wobble[0]) + 0.15 * Math.sin(a * 5 + wobble[1]) + 0.1 * Math.sin(a * 11 + wobble[2]));
+        // The head runs thick and hot; the tail backs against the wind in broken fingers.
+        const head = 0.5 + 0.5 * down, thick = cell * (0.5 + 1.5 * head);
+        if (d > r + thick * 0.5 || this.fuel[i] < 0.05) continue;
         this.owner[i] = k + 1;
-        if (d > r - cell * 0.8) {
-          this.burn[i] = 0.55 + 0.45 * this.random();
+        const lively = 0.42 + 0.9 * head + 0.35 * Math.sin(a * 7 + wobble[1]) * Math.sin(a * 17 + wobble[0]);
+        if (d > r - thick && this.random() < lively) {
+          this.burn[i] = (0.35 + 0.65 * head) * (0.6 + 0.4 * this.random());
           this.char[i] = 0.35;
           this.fuel[i] *= 0.45 + 0.5 * this.random();
           lit++;
