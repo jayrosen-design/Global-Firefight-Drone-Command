@@ -24,7 +24,7 @@ void main() {
   vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0);
   vec3 vel = mat3(viewMatrix) * iVel.xyz;
   // Falling suppressant and embers streak along their screen-space motion.
-  float stretchy = step(iCol.w, 0.5) * 0.055 + step(2.5, iCol.w) * step(iCol.w, 3.5) * 0.022;
+  float stretchy = step(iCol.w, 0.5) * 0.055 + step(2.5, iCol.w) * step(iCol.w, 3.5) * 0.022 + step(4.5, iCol.w) * 0.03;
   vec2 dir = length(vel.xy) > 0.01 ? normalize(vel.xy) : vec2(0.0, 1.0);
   float len = iPos.w + length(vel.xy) * stretchy;
   vec2 along = dir * position.y * 2.0 * len, side = vec2(dir.y, -dir.x) * position.x * 2.0 * iPos.w;
@@ -63,6 +63,9 @@ void main() {
     a = smoothstep(0.35, 0.85, soft * 0.8 + (rip - 0.4) * 1.5) * mix(0.9, 0.45, smoothstep(0.0, 0.16, vAge));
     c *= sunlit * (0.6 + 0.9 * vSeed) * (0.75 + 0.5 * rip);
     if (uVision > 0.5) c = vec3(0.01);
+  } else if (k > 4.5) {
+    a = soft * 0.6 * (1.0 - vAge);
+    c *= uVision > 0.5 ? vec3(0.01) : sunlit * (1.1 + 1.6 * vSeed);
   } else {
     float n = texture2D(uNoise, vUv * 0.13 + vSeed * 5.0 + vec2(0.0, -vAge * 0.12)).g * 0.6 + texture2D(uNoise, vUv * 0.3 + vSeed).r * 0.4;
     a = soft * soft * smoothstep(0.25, 0.8, n + soft * 0.4) * smoothstep(0.0, 0.12, vAge) * (1.0 - vAge);

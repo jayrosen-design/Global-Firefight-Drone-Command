@@ -14,7 +14,7 @@ const FPS = 24;
 const VCLOCK = fs.readFileSync(path.join(HERE, 'vclock.js'), 'utf8');
 
 const STYLE = `
-  body.tr-title .cs, body.tr-clean .thud { visibility: hidden !important; }
+  body.tr-title .cs, body.tr-clean .thud, body.tr-clean .hud-label { visibility: hidden !important; }
   #tr-cap { position: fixed; inset: auto 0 0; height: 120px; z-index: 9999; pointer-events: none; display: flex; align-items: flex-end;
     justify-content: center; padding-bottom: 30px; background: linear-gradient(transparent, rgba(0,0,0,0.8)); }
   body.tr-top #tr-cap { inset: 64px 0 auto; height: auto; padding: 0; background: none; }
@@ -190,7 +190,7 @@ const SHOTS = {
     frame: (r) => r.fly({ alt: 95 }),
   },
   scoop: {
-    dur: 5, cap: 'Tank empty? <b>Skim the river.</b>', body: 'tr-top',
+    dur: 4, cap: 'Tank empty? <b>Skim the river.</b>', body: 'tr-top',
     setup: async (r) => {
       await r.tactical('paradise');
       await r.run(() => window.__game.setState((s) => ({ drones: s.drones.map((d) => ({ ...d, payloadLitres: 0 })) })));
@@ -221,7 +221,7 @@ const SHOTS = {
     frame: (r) => r.fly({ alt: 90 }),
   },
   debrief: {
-    dur: 4, cap: 'Scored on <b>property and lives saved</b>, less what it cost.',
+    dur: 3, cap: 'Scored on <b>property and lives saved</b>, less what it cost.',
     setup: async (r) => {
       await r.run(() => {
         const G = window.__game;

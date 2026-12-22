@@ -14,8 +14,10 @@ export const enum Kind {
   Steam,
   /** Glowing firebrand riding the convection column. */
   Ember,
-  /** Rotor downwash dust or river spray. */
+  /** Rotor downwash lifting dust off the land. */
   Dust,
+  /** Water thrown up by the intake hose: small, heavy, falls straight back. */
+  Spray,
 }
 
 /** Gameplay gravity: brisk enough that aiming feels immediate from 150 m. */
@@ -115,6 +117,10 @@ export class ParticlePool {
         vz += (windZ - vz) * f;
         vy += (-5 - vy) * f;
         pos[o + 3] += dt * 6 * (1 - q);
+      } else if (kind === Kind.Spray) {
+        vx -= vx * dt * 0.6;
+        vz -= vz * dt * 0.6;
+        vy -= 22 * dt;
       } else {
         const f = Math.min(1, dt * 1.9);
         vx += (windX * 0.5 - vx) * f;

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, Group, type PerspectiveCamera, Vector3 } from 'three';
+import { Color, Group, Mesh, type PerspectiveCamera, Vector3 } from 'three';
 import { FLEETS } from '@/lib/config/fleets';
 import { RIVER_HALF_WIDTH, riverDistance, WATER_LEVEL } from '@/lib/tactical/local';
 import { stepFlight, type FlightState } from '@/lib/sim/flight';
@@ -12,6 +12,7 @@ import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
 import { FlightAudio } from '@/lib/audio';
 import { DroneModel } from '@/components/models/DroneModel';
 import { CarrierModel } from '@/components/models/CarrierModel';
+import { ModelKit, vehicleMaterial } from '@/lib/render/modelKit';
 import type { PipelineFx } from '@/components/render/Pipeline';
 import { useGroundRing } from '@/components/world/GroundRing';
 import { useWorld, type World } from '@/components/world/World';
@@ -25,6 +26,9 @@ type CameraMode = (typeof CAMERAS)[number];
 /** Drone model units → metres. */
 const DRONE_SCALE = 4;
 const SCOOP_ALTITUDE = 17;
+const DOWN = new Vector3(0, -1, 0);
+/** Seconds of travel the intake hose drags behind the aircraft. */
+const TRAIL = 0.08;
 /** Fraction of the tank filled per second of scooping: one good pass across the river fills it. */
 const SCOOP_RATE = 0.45;
 const FOOTPRINT = 30;
@@ -92,7 +96,7 @@ export function DroneController({
   const rig = useMemo(
     () => ({
       cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0, side: 0,
-      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, ground: 0, waited: 0, hero: 0, out: null as Set<string> | null,
+      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, hose: 0, spray: 0, ground: 0, waited: 0, hero: 0, out: null as Set<string> | null,
     }),
     // A new world means a new place: start the run-in again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -114,6 +118,9 @@ export function DroneController({
     return () => void world.overlay.remove(ring.mesh);
   }, [world, ring]);
   const path = useMemo(() => new Float32Array(PATH_POINTS * 3), []);
+  /** One metre of intake hose, stretched down to the water. */
+  const hose = useMemo(() => new Mesh(new ModelKit().rod([0, 0, 0], [0, -1, 0], 0.42, 0.3, { color: '#c9b458', rough: 0.55 }).build()), []);
+  useEffect(() => () => hose.geometry.dispose(), [hose]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -312,19 +319,36 @@ export function DroneController({
     const scooping = (overWater ? agl < SCOOP_ALTITUDE : overPad && agl < 45) && load < 1;
     if (scooping) st.refillTactical(SCOOP_RATE * dt);
 
+    // The intake hose trails back with speed, and throws up a wake where it bites.
+    rig.hose += ((overWater && load < 1 && agl < SCOOP_ALTITUDE + 9 ? 1 : 0) - rig.hose) * Math.min(1, dt * 5);
+    hose.visible = rig.hose > 0.04;
+    if (hose.visible) {
+      const down = rig.tmp.set(-s.vx * TRAIL, ground(s.x, s.z) - 0.6 - (s.y - 2.4), -s.vz * TRAIL);
+      hose.material = vehicleMaterial(vision);
+      hose.position.set(s.x, s.y - 2.4, s.z);
+      hose.scale.set(1, down.length() * rig.hose, 1);
+      hose.quaternion.setFromUnitVectors(DOWN, down.normalize());
+    }
+    if (scooping && overWater) rig.spray += dt * pool.capacity * (0.08 + 0.1 * Math.min(1, speed / 25));
+    for (; rig.spray > 1; rig.spray--) {
+      const wake = Math.min(1, speed / 14), a = Math.random() * 6.283, out = 3 + Math.random() * 8, side = Math.random() < 0.5 ? -1 : 1;
+      // Hovering it boils up in a ring; at speed it fans out to both sides.
+      const vx = Math.cos(a) * out * (1 - wake) + (-rig.fwd.z * side * out + s.vx * 0.5) * wake, vz = Math.sin(a) * out * (1 - wake) + (rig.fwd.x * side * out + s.vz * 0.5) * wake;
+      const x = s.x - s.vx * TRAIL + (Math.random() - 0.5) * 2, z = s.z - s.vz * TRAIL + (Math.random() - 0.5) * 2, y = ground(s.x, s.z) + 0.3;
+      pool.spawn(Kind.Spray, x, y, z, vx, 3 + Math.random() ** 2 * (11 + 5 * wake), vz, 0.05 + Math.random() ** 3 * 0.2, 0.5 + Math.random() * 0.8, 0.9, 0.95, 1, 0);
+    }
+
     // Rotor wash: rings on water, dust on land.
     const washTo = Math.max(0, 1 - agl / 34);
     rig.wash += (washTo - rig.wash) * Math.min(1, dt * 4);
     wash.set(s.x, s.z, rig.wash);
-    // Only a drone low enough to scoop lifts spray; from higher up the wash just ruffles the water.
-    rig.dust += dt * rig.wash * (scooping ? 60 : overWater && agl > SCOOP_ALTITUDE ? 0 : 26);
+    rig.dust += overWater ? 0 : dt * rig.wash * 26;
     for (; rig.dust > 1; rig.dust--) {
       const a = Math.random() * 6.283, r = 5 + Math.random() * 9, sp = 9 + Math.random() * 12;
-      // At speed the spray is a wake: it peels off behind, not over the aircraft.
+      // At speed it is a wake: it peels off behind, not over the aircraft.
       const tail = Math.min(1, speed / 25) * (12 + Math.random() * 14);
       const x = s.x + Math.cos(a) * r - rig.fwd.x * tail, z = s.z + Math.sin(a) * r - rig.fwd.z * tail;
-      const c = overWater ? [0.8, 0.86, 0.9] : [0.5, 0.42, 0.33];
-      pool.spawn(Kind.Dust, x, ground(x, z) + 1, z, Math.cos(a) * sp + s.vx * 0.3, scooping ? 4 + Math.random() * 6 : 1.5, Math.sin(a) * sp + s.vz * 0.3, 1.2 + Math.random() * 2, 0.5 + Math.random() * 0.6, c[0], c[1], c[2], Math.random());
+      pool.spawn(Kind.Dust, x, ground(x, z) + 1, z, Math.cos(a) * sp + s.vx * 0.3, 1.5, Math.sin(a) * sp + s.vz * 0.3, 1.2 + Math.random() * 2, 0.5 + Math.random() * 0.6, 0.5, 0.42, 0.33, Math.random());
     }
 
     // Survivors
@@ -407,6 +431,7 @@ export function DroneController({
           </group>
         </group>
       ))}
+      <primitive object={hose} />
       {pad && <ResupplyPad x={pad.x} z={pad.z} country={drone.country} vision={vision} />}
     </>
   );
@@ -465,7 +490,9 @@ function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState,
   if (o.mode === 'chase') {
     // Swings wide in turns and drops back under boost, so speed reads.
     const swing = -s.yawRate * 7;
-    rig.tmp.set(s.x - fwd.x * back * (1 + o.speed * 0.1) - fwd.z * swing, s.y + back * 0.36, s.z - fwd.z * back * (1 + o.speed * 0.1) + fwd.x * swing);
+    // Drops in behind the drone near the ground, which keeps the water or a survivor in view and makes low flying feel fast.
+    const high = Math.max(0, Math.min(1, (s.y - o.ground(s.x, s.z) - 15) / 45));
+    rig.tmp.set(s.x - fwd.x * back * (1 + o.speed * 0.1) - fwd.z * swing, s.y + back * (0.17 + 0.19 * high), s.z - fwd.z * back * (1 + o.speed * 0.1) + fwd.x * swing);
   } else if (o.mode === 'cinema') {
     // Sways around the drone on the side away from the fire, so the front always fills the background.
     rig.orbit += o.dt * 0.3;
