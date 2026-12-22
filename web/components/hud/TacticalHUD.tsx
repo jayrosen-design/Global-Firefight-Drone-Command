@@ -86,7 +86,7 @@ export function TacticalHUD() {
         </div>
       </header>
 
-      {t.lastDropAt > 0 && <HitReadout key={t.lastDropAt} mw={t.lastDropKnockdownMW} quality={t.lastDropQuality} streak={t.streak} />}
+      {t.lastDropAt > 0 && <HitReadout key={t.lastDropAt} mw={t.lastDropKnockdownMW} quality={t.lastDropQuality} out={t.lastDropOut} streak={t.streak} />}
 
       <div ref={(el) => { beacon.el = el; }} className="fhud__beacon" aria-hidden><i /><span /></div>
 
@@ -183,10 +183,10 @@ function Read({ k, v, u, warn }: { k: string; v: string; u: string; warn?: boole
   );
 }
 
-function HitReadout({ mw, quality, streak }: { mw: number; quality: number; streak: number }) {
+function HitReadout({ mw, quality, out, streak }: { mw: number; quality: number; out: boolean; streak: number }) {
   if (mw <= 0) return <div className="hit hit--miss">MISSED THE FIRE</div>;
-  const word = quality > 0.8 ? 'DIRECT HIT' : quality > 0.45 ? 'SOLID HIT' : 'EDGE OF THE FIRE';
-  return <div className={`hit ${quality > 0.8 ? 'hit--best' : ''}`}><b>−{mw.toFixed(0)} MW</b><span>{word}</span>{streak > 1 && <em>×{streak} STREAK</em>}</div>;
+  const word = out ? 'THAT PUT IT OUT' : quality > 0.8 ? 'DIRECT HIT' : quality > 0.45 ? 'SOLID HIT' : 'EDGE OF THE FIRE';
+  return <div className={`hit ${out || quality > 0.8 ? 'hit--best' : ''}`}><b>−{mw.toFixed(0)} MW</b><span>{word}</span>{streak > 1 && <em>×{streak} STREAK</em>}</div>;
 }
 
 /** Nose-up map painted straight from the fire simulation, 8 times a second. */

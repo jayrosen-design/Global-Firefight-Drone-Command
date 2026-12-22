@@ -15,6 +15,8 @@ interface Telemetry {
   lastDropKnockdownMW: number;
   /** How much of the last drop landed on flame, 0–1; `lastDropAt` (ms) re-triggers the readout. */
   lastDropQuality: number;
+  /** That drop put the fire out. */
+  lastDropOut: boolean;
   lastDropAt: number;
   /** Consecutive solid hits; each one makes the next drop bite harder. */
   streak: number;
@@ -46,6 +48,7 @@ export const useTelemetry = create<Telemetry>((set) => ({
   civiliansRemaining: 0,
   lastDropKnockdownMW: 0,
   lastDropQuality: 0,
+  lastDropOut: false,
   lastDropAt: 0,
   streak: 0,
   aim: 0,
