@@ -132,13 +132,17 @@ conditions, and your force. Text lives in `web/lib/config/campaignStories.ts`.
 
 | Global RTS | Tactical drone |
 | --- | --- |
-| Drag to orbit, wheel to zoom | `W/S` throttle, `A/D` turn, `Q/E` down / up, `SHIFT` boost |
+| Drag to orbit, wheel to zoom; hover a fire whose label is tucked away to read it | `W/S` throttle, `A/D` turn, `Q/E` down / up, `SHIFT` boost |
 | Click a fire = send drones (selected carrier if it can reach, else the nearest that can); click again to send more | `SPACE` drop: the ring shows where it will land and turns gold over flames |
 | Click a live FIRMS hotspot to engage it (`FIRMS LAYER` toggle; hidden by default in campaigns) | Fly low over the river to refill (over your carrier on real-world maps) |
 | `MOVE` then click globe relocates a carrier | `R` (hold, < 30 m up, within 40 m) lift a survivor out |
 | Fleet panel → click a nation, then the globe, to deploy a forward carrier | `N` next fire, once this one is out |
 | `SPACE` pause · `1` `2` `3` time speed · `ESC` clear selection | `V` standard / thermal / LIDAR · `C` chase / cinema / nose camera |
 | | `P` pause · `M` sound · `H` show or hide the controls · `ESC` back to the globe |
+
+A game controller works in the drone view too (`web/lib/gamepad.ts`): left stick throttle and turn, right stick up / down,
+`A` or `RT` drop, `X` (hold) lift out, `LT` boost, `Y` sensor, `B` camera, `RB` next fire, `Start` pause, `Back` globe. It
+rumbles on release and again when the load lands on fire.
 
 #### Flying a sortie
 
@@ -258,6 +262,7 @@ flowchart TB
         EBc["EonetBeacons.tsx"]
         CR["Carriers.tsx · Drones.tsx<br/>surface frame orientation · orbit · swarm offsets"]
         TR["Trajectories.tsx<br/>glowing ribbon arc per sortie"]
+        LD["LabelDeclutter.tsx<br/>hides the lower-ranked of any two labels that collide"]
         CAMR["CameraRig.tsx<br/>OrbitControls · flyTo lerp"]
         GP["render/GlobePipeline.tsx<br/>HDR target · bloom · tone curve"]
       end
@@ -687,6 +692,7 @@ components/tactical/TacticalWorld.tsx  Terrain provider: reoriented tiles or pro
 components/tactical/useLocalPlacements.ts  Projects nearby fires/structures into a local arena (tactical view + feeds)
 components/feeds/         Split-view live feeds: FeedPanel (≤4 windows), FeedView (3D spectator scene)
 components/globe/FeedMarkers.tsx  Numbered globe markers for open feeds
+components/globe/LabelDeclutter.tsx  Keeps globe labels from overlapping
 lib/data/nasa-firms.ts    CSV parser, FRP → intensity, hotspot → Vector3
 lib/data/nasa-eonet.ts    GeoJSON parser (title / geometry / link)
 lib/data/fallback-fires.ts Offline dataset
@@ -701,6 +707,7 @@ components/globe/         God Eye globe adapter: Globe, TileBasemap, instanced F
 lib/sim/                  Wildfire automaton, flight model, particle pool and drop ballistics, cached ground heights
 lib/render/               Quality tiers, shared passes and GLSL, atmospheres per campaign, trees, vehicle models
 lib/audio.ts              Synthesised rotor, wind, fire and cue sounds
+lib/gamepad.ts            Game controller sticks, buttons and rumble
 components/world/         The burning world: ground, forest, water, sky, town, flames, smoke, particles
 components/render/        HDR pipelines for the drone view and the globe, and the quality governor
 components/tactical/      Drone view: scene, terrain provider, survivors, player DroneController

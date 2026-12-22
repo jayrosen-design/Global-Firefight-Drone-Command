@@ -10,6 +10,7 @@ import type { DroneUnit } from '@/lib/engine/DroneUnit';
 import { sameSortie, useGame, type VisionMode } from '@/store/gameStore';
 import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
 import { FlightAudio } from '@/lib/audio';
+import { GamepadInput } from '@/lib/gamepad';
 import { DroneModel } from '@/components/models/DroneModel';
 import { CarrierModel } from '@/components/models/CarrierModel';
 import { ModelKit, vehicleMaterial } from '@/lib/render/modelKit';
@@ -155,6 +156,7 @@ export function DroneController({
     };
   }, []);
 
+  const pilot = useMemo(() => new GamepadInput(), []);
   const audio = useRef<FlightAudio | null>(null);
   useEffect(() => {
     const ctx = new AudioContext();
@@ -200,6 +202,7 @@ export function DroneController({
     const s = flight.current, k = keys.current, spec = fleet.drone.tactical;
 
     // Fly
+    pilot.poll();
     const groundY = world.real ? terrain.height(s.x, s.z) : ground(s.x, s.z);
     if (world.real && rig.ground === 0 && groundY !== 0) {
       s.y += groundY;
@@ -210,9 +213,9 @@ export function DroneController({
     rig.ground = groundY;
     const load = live ? live.payloadLitres / live.payloadMax : 0;
     const heat = world.columnHeat(s.x, s.z, s.y - groundY);
-    const turn = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
-    const throttle = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 0.6 : 0);
-    if (dt > 0) stepFlight(s, { throttle, turn, climb: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0), boost: k.has('shift') }, { maxSpeed: spec.maxSpeed * terrain.speedScale, turnRate: spec.turnRate }, { groundY, windX: wind.x, windZ: wind.y, heat, load, time }, dt);
+    const held = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
+    const push = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 0.6 : 0);
+    if (dt > 0) stepFlight(s, { throttle: push || (pilot.throttle < 0 ? pilot.throttle * 0.6 : pilot.throttle), turn: held || pilot.turn, climb: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0) || pilot.climb, boost: k.has('shift') }, { maxSpeed: spec.maxSpeed * terrain.speedScale, turnRate: spec.turnRate }, { groundY, windX: wind.x, windZ: wind.y, heat, load, time }, dt);
     const limit = world.real ? 20000 : 2900;
     s.x = Math.max(-limit, Math.min(limit, s.x));
     s.z = Math.max(-limit, Math.min(limit, s.z));
@@ -285,6 +288,7 @@ export function DroneController({
             const mw = useGame.getState().tacticalDrop(target.id, litres, (0.4 + 0.8 * quality) * (1 + 0.1 * Math.min(4, Math.max(0, streak - 1))));
             fx.punch = Math.max(fx.punch, quality * 0.8);
             rig.trauma = Math.min(1, rig.trauma + quality * 0.35);
+            if (from === 0) pilot.rumble(quality, 260);
             useTelemetry.getState().set({ streak, lastDropKnockdownMW: mw, lastDropQuality: quality, lastDropAt: performance.now() });
             audio.current?.hit(quality);
           },
@@ -294,6 +298,7 @@ export function DroneController({
       // Debit at release so the gauge reacts to the button, not the splash.
       useGame.setState((g) => ({ drones: g.drones.map((d) => (debits.has(d.id) ? { ...d, payloadLitres: Math.max(0, d.payloadLitres - debits.get(d.id)!) } : d)) }));
       audio.current?.release();
+      pilot.rumble(0.45, 140);
       s.vy += 5; // the frame jumps as the weight leaves
       rig.trauma = Math.min(1, rig.trauma + 0.22);
     }

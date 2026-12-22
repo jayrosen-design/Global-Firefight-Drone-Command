@@ -6,6 +6,7 @@ import { FLEETS } from '@/lib/config/fleets';
 import { finalScore, fmtUSD, totalSuppressionCost } from '@/lib/engine/economics';
 import { TIERS, useQuality } from '@/lib/render/quality';
 import { saveSound } from '@/lib/audio';
+import { connectedPad } from '@/lib/gamepad';
 import { Flag } from './Flag';
 import { Toasts } from './Toasts';
 import { MAP_ROUTE, MAP_ROUTE_LABEL } from '@/lib/config/tiles';
@@ -142,6 +143,7 @@ export function TacticalHUD() {
           <div><kbd>N</kbd> next fire</div>
           <div><kbd>V</kbd> sensor · <kbd>C</kbd> camera</div>
           <div><kbd>P</kbd> pause · <kbd>M</kbd> sound</div>
+          {connectedPad() && <div>Controller: <kbd>LS</kbd> fly · <kbd>RS</kbd> up / down · <kbd>A</kbd> drop · <kbd>X</kbd> lift out</div>}
           <div><kbd>H</kbd> hide this</div>
         </aside>
       )}

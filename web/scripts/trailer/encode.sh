@@ -30,9 +30,9 @@ $FF -i "$F/title/f0050.jpg" -q:v 3 "$M/trailer-poster.jpg"
 join pilot out
 $FF -f concat -safe 0 -i "$T/list" -vf "fps=10,scale=560:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" "$D/teaser.gif"
 
-for p in "$F"/stills/*.png; do
-  n=$(basename "$p" .png)
-  $FF -i "$p" -c:v libwebp -quality 86 "$S/$n.webp"
-  $FF -i "$p" -vf scale=1600:-2:flags=lanczos -c:v libwebp -quality 84 "$M/$n.webp"
+for p in "$F"/stills/*.png; do $FF -i "$p" -c:v libwebp -quality 86 "$S/$(basename "$p" .png).webp"; done
+# Only the stills the landing page shows.
+for n in 02-global-rts-freeplay 06-tactical-ir-white-hot 07-tactical-lidar 08-mission-debrief 09-split-view-feeds; do
+  $FF -i "$F/stills/$n.png" -vf scale=1600:-2:flags=lanczos -c:v libwebp -quality 84 "$M/$n.webp"
 done
 ls -la "$M" "$D" "$S"

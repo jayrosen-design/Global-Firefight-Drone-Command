@@ -158,6 +158,7 @@ const CONTROLS: [string, string, string][] = [
   ['Drone', 'V · C', 'Change sensor · change camera'],
   ['Drone', 'P · M · H', 'Pause · sound · show or hide the controls'],
   ['Drone', 'Esc', 'Back to the globe'],
+  ['Drone', 'Game controller', 'Left stick flies, right stick climbs, A drops, X lifts out, with rumble'],
 ];
 
 export default function LandingPage() {
