@@ -5,6 +5,7 @@ import { radar, useTelemetry } from '@/store/telemetryStore';
 import { FLEETS } from '@/lib/config/fleets';
 import { finalScore, fmtUSD, totalSuppressionCost } from '@/lib/engine/economics';
 import { TIERS, useQuality } from '@/lib/render/quality';
+import { saveSound } from '@/lib/audio';
 import { Flag } from './Flag';
 import { Toasts } from './Toasts';
 import { MAP_ROUTE, MAP_ROUTE_LABEL } from '@/lib/config/tiles';
@@ -15,6 +16,12 @@ const MODES: { id: VisionMode; label: string }[] = [
   { id: 'lidar', label: 'LIDAR' },
 ];
 const RADAR = 172;
+
+function toggleSound() {
+  const on = !useTelemetry.getState().sound;
+  useTelemetry.getState().set({ sound: on });
+  saveSound(on);
+}
 
 /** Flight HUD. Re-renders on telemetry (15 Hz), never on the simulation tick. */
 export function TacticalHUD() {
@@ -30,6 +37,7 @@ export function TacticalHUD() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'h') setHelp((v) => !v);
       if (e.key.toLowerCase() === 'p') useGame.getState().togglePause();
+      if (e.key.toLowerCase() === 'm') toggleSound();
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -110,6 +118,7 @@ export function TacticalHUD() {
         <Graphics />
         <div className="fhud__seg">
           <button onClick={togglePause}>{paused ? 'RESUME' : 'PAUSE'}</button>
+          <button onClick={toggleSound} aria-pressed={t.sound}>SOUND {t.sound ? 'ON' : 'OFF'}</button>
           <button onClick={exitTactical}>GLOBE · ESC</button>
           <button className="is-warn" onClick={endMission}>END</button>
         </div>
@@ -123,6 +132,7 @@ export function TacticalHUD() {
           <div><kbd>SPACE</kbd> drop</div>
           <div><kbd>R</kbd> lift a survivor out</div>
           <div><kbd>V</kbd> sensor · <kbd>C</kbd> camera</div>
+          <div><kbd>P</kbd> pause · <kbd>M</kbd> sound</div>
           <div><kbd>H</kbd> hide this</div>
         </aside>
       )}

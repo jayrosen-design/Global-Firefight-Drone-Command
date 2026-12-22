@@ -1,5 +1,6 @@
 'use client';
 import { create } from 'zustand';
+import { soundOn } from '@/lib/audio';
 
 /** High-frequency tactical telemetry, kept separate from the game store to avoid per-frame re-renders of the whole HUD tree. */
 interface Telemetry {
@@ -26,6 +27,7 @@ interface Telemetry {
   x: number;
   z: number;
   mapStatus: 'loading' | 'ready' | 'failed' | 'off';
+  sound: boolean;
   set: (t: Partial<Telemetry>) => void;
 }
 
@@ -48,6 +50,7 @@ export const useTelemetry = create<Telemetry>((set) => ({
   x: 0,
   z: 0,
   mapStatus: 'off',
+  sound: soundOn(),
   set: (t) => set(t),
 }));
 

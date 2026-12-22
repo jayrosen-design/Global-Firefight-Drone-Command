@@ -9,6 +9,7 @@ import { Kind, predictImpact, releaseVelocity } from '@/lib/sim/particles';
 import type { DroneUnit } from '@/lib/engine/DroneUnit';
 import { sameSortie, useGame, type VisionMode } from '@/store/gameStore';
 import { radar, useTelemetry } from '@/store/telemetryStore';
+import { FlightAudio } from '@/lib/audio';
 import { DroneModel } from '@/components/models/DroneModel';
 import { CarrierModel } from '@/components/models/CarrierModel';
 import type { PipelineFx } from '@/components/render/Pipeline';
@@ -89,7 +90,7 @@ export function DroneController({
   const rig = useMemo(
     () => ({
       cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0,
-      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0,
+      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, out: -1,
     }),
     // A new world means a new place: start the run-in again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,6 +143,17 @@ export function DroneController({
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
+    };
+  }, []);
+
+  const audio = useRef<FlightAudio | null>(null);
+  useEffect(() => {
+    const ctx = new AudioContext();
+    void ctx.resume(); // the click or key that opened this view counts as the required gesture
+    audio.current = new FlightAudio(ctx);
+    return () => {
+      audio.current = null;
+      void ctx.close();
     };
   }, []);
 
@@ -218,7 +230,8 @@ export function DroneController({
     const inRing = sim.massNear(hit.x, hit.z, FOOTPRINT).mass, near = sim.massNear(hit.x, hit.z, window);
     const aim = Math.min(1, inRing / 6.5);
     aimUniforms.uAim.value += (aim - aimUniforms.uAim.value) * Math.min(1, dt * 12);
-    aimUniforms.uReady.value = live && live.payloadLitres > 0 ? 1 : 0;
+    // Near the ground the pilot is scooping or lifting someone out; the drop ring steps back.
+    aimUniforms.uReady.value = live && live.payloadLitres > 0 ? Math.max(0, Math.min(1, (agl - 14) / 34)) : 0;
     aimUniforms.uTint.value.set(vision === 'ir' ? '#ffffff' : '#5ef2ff');
     const pulse = 1 + 0.05 * Math.sin(time * 7) * aim, camDist = camera.position.distanceTo(rig.tmp.set(hit.x, hit.y, hit.z));
     ring.drape(hit.x, hit.z, FOOTPRINT * pulse, FOOTPRINT * pulse + Math.max(1.3, camDist * 0.007), ground);
@@ -240,18 +253,23 @@ export function DroneController({
           count, litresEach: litres / count, kind,
           onSettled: (v) => {
             const target = sim.massNear(v.x, v.z, window);
-            if (!target.id) return useTelemetry.getState().set({ lastDropKnockdownMW: 0, lastDropQuality: 0, lastDropAt: performance.now() });
+            if (!target.id) {
+              audio.current?.hit(0);
+              return useTelemetry.getState().set({ lastDropKnockdownMW: 0, lastDropQuality: 0, lastDropAt: performance.now() });
+            }
             const quality = Math.min(1, (v.hot / v.landed) * 1.5);
             const mw = useGame.getState().tacticalDrop(target.id, litres, 0.4 + 0.8 * quality);
             fx.punch = Math.max(fx.punch, quality * 0.8);
             rig.trauma = Math.min(1, rig.trauma + quality * 0.35);
             useTelemetry.getState().set({ lastDropKnockdownMW: mw, lastDropQuality: quality, lastDropAt: performance.now() });
+            audio.current?.hit(quality);
           },
         });
         rig.emitters.push({ salvo, left: count, total: count, from });
       });
       // Debit at release so the gauge reacts to the button, not the splash.
       useGame.setState((g) => ({ drones: g.drones.map((d) => (debits.has(d.id) ? { ...d, payloadLitres: Math.max(0, d.payloadLitres - debits.get(d.id)!) } : d)) }));
+      audio.current?.release();
       s.vy += 5; // the frame jumps as the weight leaves
       rig.trauma = Math.min(1, rig.trauma + 0.22);
     }
@@ -280,12 +298,14 @@ export function DroneController({
     const washTo = Math.max(0, 1 - agl / 34);
     rig.wash += (washTo - rig.wash) * Math.min(1, dt * 4);
     wash.set(s.x, s.z, rig.wash);
-    rig.dust += dt * rig.wash * (scooping ? 90 : 26);
+    rig.dust += dt * rig.wash * (scooping ? 60 : 26);
     for (; rig.dust > 1; rig.dust--) {
       const a = Math.random() * 6.283, r = 5 + Math.random() * 9, sp = 9 + Math.random() * 12;
-      const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+      // At speed the spray is a wake: it peels off behind, not over the aircraft.
+      const tail = Math.min(1, speed / 25) * (12 + Math.random() * 14);
+      const x = s.x + Math.cos(a) * r - rig.fwd.x * tail, z = s.z + Math.sin(a) * r - rig.fwd.z * tail;
       const c = overWater ? [0.8, 0.86, 0.9] : [0.5, 0.42, 0.33];
-      pool.spawn(Kind.Dust, x, ground(x, z) + 1, z, Math.cos(a) * sp + s.vx * 0.35, scooping ? 5 + Math.random() * 9 : 1.5, Math.sin(a) * sp + s.vz * 0.35, 2 + Math.random() * 3, 0.7 + Math.random() * 0.9, c[0], c[1], c[2], Math.random());
+      pool.spawn(Kind.Dust, x, ground(x, z) + 1, z, Math.cos(a) * sp + s.vx * 0.3, scooping ? 4 + Math.random() * 6 : 1.5, Math.sin(a) * sp + s.vz * 0.3, 1.2 + Math.random() * 2, 0.5 + Math.random() * 0.6, c[0], c[1], c[2], Math.random());
     }
 
     // Survivors
@@ -300,6 +320,7 @@ export function DroneController({
             rig.rescueHold = 0;
             setCivilians((cs) => cs.map((x) => (x.id === c.id ? { ...x, rescued: true } : x)));
             st.rescueCivilian();
+            audio.current?.rescued();
           }
         }
         break;
@@ -314,6 +335,12 @@ export function DroneController({
     if (time < rig.nextHud) return;
     rig.nextHud = time + 1 / 15;
     const water = nearestRefill(world, s, pad);
+    const out = st.fires.filter((f) => f.extinguished).length;
+    if (rig.out >= 0 && out > rig.out) audio.current?.fireOut();
+    rig.out = out;
+    let loud = 0;
+    for (const f of sim.fronts) loud = Math.max(loud, Math.min(1, f.mass / 90) / (1 + (Math.max(0, Math.hypot(f.x - s.x, f.z - s.z, agl) - f.radius) / 170) ** 2));
+    audio.current?.update({ speed: Math.min(1, speed / spec.maxSpeed), load, climb: s.vy / 20, fire: loud, scooping }, !st.paused && useTelemetry.getState().sound);
     useTelemetry.getState().set({
       altitude: agl,
       airspeed: speed * 3.6,
