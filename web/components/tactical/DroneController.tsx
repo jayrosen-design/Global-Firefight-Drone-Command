@@ -312,7 +312,7 @@ export function DroneController({
         const back = Math.random() * dt, j = () => (Math.random() - 0.5) * 2;
         const ok = pool.spawn(Kind.Drop, p.x - s.vx * back + j() * 1.6, p.y + j(), p.z - s.vz * back + j() * 1.6, v[0] + j() * (2 + Math.random() * 6), v[1] + j() * 6, v[2] + j() * (2 + Math.random() * 6), 0.35 + Math.random() ** 2 * 1.3, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], e.salvo);
         // Pool full: land it unseen so the physics and the credit stay right.
-        if (!ok) settleUnseen(world, e.salvo, hit.x + j() * 18, hit.z + j() * 18);
+        if (!ok) world.land(e.salvo, hit.x + j() * 18, hit.z + j() * 18);
         else if (i % 4 === 0) pool.spawn(Kind.Mist, p.x, p.y - 2, p.z, v[0] * 0.7 + j() * 7, v[1] * 0.5, v[2] * 0.7 + j() * 7, 2.2 + Math.random() * 3, 0.8 + Math.random() * 1.1, tint[0], tint[1], tint[2], Math.random());
       }
       e.left -= n;
@@ -452,16 +452,6 @@ function ResupplyPad({ x, z, country, vision }: { x: number; z: number; country:
       <CarrierModel country={country} vision={vision} selected />
     </group>
   );
-}
-
-function settleUnseen(world: World, id: number, x: number, z: number) {
-  const v = world.salvos.get(id);
-  if (!v) return;
-  v.hot += world.sim.deposit(x, z, v.litresEach, v.kind);
-  v.x += x;
-  v.z += z;
-  v.landed++;
-  v.pending--;
 }
 
 const nearestFire = (fires: LocalFire[], x: number, z: number) => [...fires].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]?.fire.id ?? null;

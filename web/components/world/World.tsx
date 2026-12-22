@@ -52,6 +52,8 @@ export interface World {
   /** Drops in the air, by id. */
   salvos: Map<number, Salvo>;
   releaseSalvo: (s: Omit<Salvo, 'pending' | 'landed' | 'hot' | 'x' | 'z'> & { count: number }) => number;
+  /** Lands one droplet of a salvo and reports the salvo once its last one is down. Returns the burn it hit, 0–1. */
+  land: (id: number, x: number, z: number) => number;
   /** 0…1 heat of the convection column above a point. */
   columnHeat: (x: number, z: number, agl: number) => number;
 }
@@ -123,6 +125,23 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
       salvos.set(++salvoSeq, { ...s, pending: count, landed: 0, hot: 0, x: 0, z: 0 });
       return salvoSeq;
     },
+    land: (id, x, z) => {
+      const s = salvos.get(id);
+      if (!s) return 0;
+      const hit = sim.deposit(x, z, s.litresEach, s.kind);
+      s.landed++;
+      s.pending--;
+      s.x += x;
+      s.z += z;
+      s.hot += hit;
+      if (s.pending <= 0) {
+        salvos.delete(id);
+        s.x /= s.landed;
+        s.z /= s.landed;
+        s.onSettled?.(s);
+      }
+      return hit;
+    },
     columnHeat: (x, z, agl) => {
       if (agl > 420) return 0;
       // The column leans with the wind; look upwind for the flames feeding the air here.
@@ -169,21 +188,10 @@ function WorldRuntime({ world, fires, vision, live }: { world: World; fires: Loc
     pool.update(dt, clock.elapsedTime, wind.x, wind.y, (x, z) => field.at(x, z), (x, y, z, id) => {
       const s = salvos.get(id);
       if (!s) return;
-      const hit = sim.deposit(x, z, s.litresEach, s.kind);
-      s.landed++;
-      s.pending--;
-      s.x += x;
-      s.z += z;
-      s.hot += hit;
+      const hit = world.land(id, x, z);
       const tint = s.kind === 'retardant' ? [0.75, 0.16, 0.14] : [0.78, 0.84, 0.88];
       if (hit > 0.12 && s.landed % 2 === 0) pool.spawn(Kind.Steam, x, y + 3, z, (Math.random() - 0.5) * 8, 9 + Math.random() * 9, (Math.random() - 0.5) * 8, 7 + Math.random() * 7, 2.6 + Math.random() * 2.4, 0.82, 0.8, 0.78, Math.random());
       else if (s.landed % 3 === 0) pool.spawn(Kind.Mist, x, y + 2, z, (Math.random() - 0.5) * 16, 7 + Math.random() * 10, (Math.random() - 0.5) * 16, 4 + Math.random() * 4, 0.7 + Math.random() * 0.7, tint[0], tint[1], tint[2], Math.random());
-      if (s.pending <= 0) {
-        salvos.delete(id);
-        s.x /= s.landed;
-        s.z /= s.landed;
-        s.onSettled?.(s);
-      }
     });
   }, -2);
   return null;
