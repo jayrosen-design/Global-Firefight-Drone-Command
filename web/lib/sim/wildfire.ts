@@ -37,6 +37,7 @@ const STEP = 0.1;
 /** Seconds of fuel in a fully stocked cell at nominal burn. */
 const FUEL_SECONDS = 24;
 const SPREAD_RATE = 0.075;
+const DOUSED_FADE = Math.exp(-STEP / 0.9);
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 
@@ -61,6 +62,8 @@ export class WildfireSim {
   fronts: FireFront[] = [];
 
   private readonly heat: Float32Array;
+  /** How hard a cell burned before the water that just hit it; fades in about a second. */
+  private readonly doused: Float32Array;
   private readonly owner: Uint8Array;
   private readonly height: Float32Array;
   private readonly queued: Uint8Array;
@@ -82,6 +85,7 @@ export class WildfireSim {
     this.wet = new Float32Array(size);
     this.stain = new Float32Array(size);
     this.heat = new Float32Array(size);
+    this.doused = new Float32Array(size);
     this.height = new Float32Array(size);
     this.owner = new Uint8Array(size);
     this.queued = new Uint8Array(size);
@@ -182,7 +186,7 @@ export class WildfireSim {
   }
 
   private step(sources: FireSource[]) {
-    const { n, burn, fuel, heat, wet, stain, char, height, owner, windWeight, cell } = this;
+    const { n, burn, fuel, heat, doused, wet, stain, char, height, owner, windWeight, cell } = this;
     const nf = this.seeded.length;
     const spread = new Float32Array(nf), consume = new Float32Array(nf), vigor = new Float32Array(nf);
     for (let k = 0; k < nf; k++) {
@@ -231,6 +235,7 @@ export class WildfireSim {
           }
         }
       }
+      if (doused[i] > 0) doused[i] = doused[i] < 0.02 ? 0 : doused[i] * DOUSED_FADE;
       if (wet[i] > 0) wet[i] = Math.max(0, wet[i] - STEP * 0.012);
       if (heat[i] > 0) heat[i] = Math.max(0, heat[i] - STEP * 0.006);
       this.pack(i);
@@ -264,7 +269,8 @@ export class WildfireSim {
   /**
    * Suppressant landing at a point: knocks down the cells it hits, wets them, and
    * (foam/retardant) leaves a coating that blocks spread. Returns the burn
-   * intensity it landed on (0 = bare ground, 1 = heart of the front).
+   * intensity it landed on (0 = bare ground, 1 = heart of the front). Flames put
+   * out a moment ago still count, so a load is not marked down for its own effect.
    */
   deposit(x: number, z: number, litres: number, kind: StainKind): number {
     const { n, cell } = this;
@@ -277,7 +283,8 @@ export class WildfireSim {
         const i = j * n + k;
         const w = Math.exp(-((k - fx) ** 2 + (j - fz) ** 2) * 0.9) * 0.36;
         const l = litres * w;
-        if (this.burn[i] > hit) hit = this.burn[i];
+        this.doused[i] = Math.max(this.doused[i], this.burn[i]);
+        hit = Math.max(hit, this.doused[i]);
         this.burn[i] *= Math.exp(-l * 0.16);
         this.wet[i] = Math.min(1.3, this.wet[i] + l * (kind === 'retardant' ? 0.05 : 0.09));
         if (kind !== 'water') this.stain[i] = Math.min(1, this.stain[i] + l * 0.085);

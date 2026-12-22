@@ -418,6 +418,10 @@ export const useGame = create<GameState>((set, get) => ({
       return;
     }
     const lead = s.drones.find((d) => d.id === id)!;
+    if (lead.battery <= 0) {
+      get().pushLog(`${lead.callSign} has a flat battery and is flying itself home — click a fire to launch a fresh drone.`, 'alert');
+      return;
+    }
     set({
       mode: 'tactical',
       tacticalDroneId: id,
@@ -582,10 +586,11 @@ export const useGame = create<GameState>((set, get) => ({
     let tacticalDroneId = s.tacticalDroneId;
     if (selection?.type === 'drone' && !drones.some((d) => d.id === selection!.id)) selection = null;
     let mode: GameMode = s.mode;
-    if (mode === 'tactical' && tacticalDroneId && !drones.some((d) => d.id === tacticalDroneId)) {
+    // A flat battery ends the piloted sortie there and then; the drone flies itself home.
+    if (mode === 'tactical' && lead && drones.find((d) => d.id === lead.id)?.state === 'returning') {
       mode = 'rts';
       tacticalDroneId = null;
-      logs.push(['Tactical drone recovered — returning to Global RTS view.', 'info']);
+      logs.push([`${lead.callSign} is out of battery and flying itself home — click a fire to launch a fresh drone.`, 'alert']);
     }
 
     // Campaign end: every fire out, the town lost, or no money left for another sortie.
@@ -622,8 +627,8 @@ export const useGame = create<GameState>((set, get) => ({
       tacticalDroneId,
       winHold,
       log,
-      timeScale: mode !== s.mode ? 60 : s.timeScale,
-      ...(outcome ? { outcome, paused: true, visionMode: 'standard' as VisionMode } : {}),
+      ...(mode !== s.mode ? { timeScale: 60, visionMode: 'standard' as VisionMode } : {}),
+      ...(outcome ? { outcome, paused: true } : {}),
     });
   },
 }));

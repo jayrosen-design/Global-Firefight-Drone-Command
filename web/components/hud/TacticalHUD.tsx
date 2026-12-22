@@ -95,6 +95,7 @@ export function TacticalHUD() {
           : next ? <button className="fhud__next" onClick={() => goToNext(setHop)}><kbd>N</kbd> NEXT FIRE{next.fire.label ? ` — ${next.fire.label}` : ''} · {next.km.toFixed(0)} km{next.battery <= 0 ? ' · OUT OF RANGE' : ''}</button>
           : done ? <span className="fhud__drop">EVERY FIRE IS OUT</span>
           : t.scooping ? <span>FILLING TANK <b>{pct}%</b></span>
+          : drone.battery < 5 ? <span className="thud__alert">BATTERY {Math.ceil(drone.battery)}% — FLIES ITSELF HOME AT ZERO</span>
           : empty && t.overWater ? <span className="thud__alert">OVER WATER — HOLD <kbd>Q</kbd> TO GO LOWER</span>
           : empty ? <span className="thud__alert"><i className="fhud__arrow" style={{ transform: `rotate(${t.waterBearing}deg)` }}>▲</i> TANK EMPTY — {refill.toUpperCase()} · {fmtDist(t.waterDistance)}</span>
           : t.aim > 0.35 ? <span className="fhud__drop">ON TARGET — <kbd>SPACE</kbd> TO DROP</span>

@@ -266,35 +266,35 @@ export function DroneController({
     if (k.has(' ') && rig.dropCooldown <= 0 && live && live.payloadLitres > 0) {
       rig.dropCooldown = 0.6;
       const kind = fleet.drone.suppressant;
-      const sortie = [drone.id, ...wings];
+      const sortie = [drone.id, ...wings].map((id, from) => ({ d: st.drones.find((q) => q.id === id), from })).filter(({ d }) => d && d.payloadLitres > 0);
       const count = Math.max(70, Math.round((world.quality.particles * 0.075) / Math.sqrt(sortie.length)));
+      /** One press, one result: the whole sortie's knockdown, judged on the lead's aim. */
+      const pull = { left: sortie.length, mw: 0, quality: 0 };
       const debits = new Map<string, number>();
-      sortie.forEach((id, from) => {
-        const d = st.drones.find((q) => q.id === id);
-        if (!d || d.payloadLitres <= 0) return;
-        const litres = Math.min(d.payloadLitres, Math.max(80, d.payloadMax / 6));
-        debits.set(id, litres);
+      for (const { d, from } of sortie) {
+        const litres = Math.min(d!.payloadLitres, Math.max(80, d!.payloadMax / 6));
+        debits.set(d!.id, litres);
         const salvo = world.releaseSalvo({
           count, litresEach: litres / count, kind,
           onSettled: (v) => {
-            const target = sim.massNear(v.x, v.z, window);
-            if (!target.id) {
-              audio.current?.hit(0);
-              return useTelemetry.getState().set({ streak: 0, lastDropKnockdownMW: 0, lastDropQuality: 0, lastDropAt: performance.now() });
-            }
-            const quality = Math.min(1, (v.hot / v.landed) * 1.5);
+            const target = sim.massNear(v.x, v.z, window), quality = target.id ? Math.min(1, (v.hot / v.landed) * 1.3) : 0;
             // The lead's aim keeps the streak going; every drop in it hits up to 40% harder.
             const was = useTelemetry.getState().streak, streak = from > 0 ? was : quality > 0.45 ? was + 1 : 0;
-            const mw = useGame.getState().tacticalDrop(target.id, litres, (0.4 + 0.8 * quality) * (1 + 0.1 * Math.min(4, Math.max(0, streak - 1))));
+            if (target.id) pull.mw += useGame.getState().tacticalDrop(target.id, litres, (0.4 + 0.8 * quality) * (1 + 0.1 * Math.min(4, Math.max(0, streak - 1))));
             fx.punch = Math.max(fx.punch, quality * 0.8);
             rig.trauma = Math.min(1, rig.trauma + quality * 0.35);
-            if (from === 0) pilot.rumble(quality, 260);
-            useTelemetry.getState().set({ streak, lastDropKnockdownMW: mw, lastDropQuality: quality, lastDropAt: performance.now() });
-            audio.current?.hit(quality);
+            if (from === 0) {
+              pull.quality = quality;
+              pilot.rumble(quality, 260);
+              useTelemetry.getState().set({ streak });
+            }
+            if (--pull.left > 0) return;
+            useTelemetry.getState().set({ lastDropKnockdownMW: pull.mw, lastDropQuality: pull.quality, lastDropAt: performance.now() });
+            audio.current?.hit(pull.quality);
           },
         });
         rig.emitters.push({ salvo, left: count, total: count, from });
-      });
+      }
       // Debit at release so the gauge reacts to the button, not the splash.
       useGame.setState((g) => ({ drones: g.drones.map((d) => (debits.has(d.id) ? { ...d, payloadLitres: Math.max(0, d.payloadLitres - debits.get(d.id)!) } : d)) }));
       audio.current?.release();
