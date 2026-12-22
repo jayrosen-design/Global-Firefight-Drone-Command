@@ -24,3 +24,17 @@ export function fbm(x: number, y: number, octaves = 5, seed = 7) {
   }
   return sum / norm;
 }
+/** Ridged multifractal (0..1): sharp crests for mountain skylines. */
+export function ridged(x: number, y: number, octaves = 5, seed = 7) {
+  let amp = 0.5, freq = 1, sum = 0, norm = 0, prev = 1;
+  for (let i = 0; i < octaves; i++) {
+    const n = 1 - Math.abs(valueNoise(x * freq, y * freq, seed + i) * 2 - 1);
+    const s = n * n * prev;
+    sum += s * amp;
+    norm += amp;
+    prev = n;
+    amp *= 0.5;
+    freq *= 2.05;
+  }
+  return sum / norm;
+}
