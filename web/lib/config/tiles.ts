@@ -7,7 +7,7 @@
  *  keyless        (no credentials)                 → globe: Re:Earth / Mapterhorn quantized-mesh terrain (CC BY 4.0)
  *                                                    draped with Esri World Imagery — God Eye's keyless globe;
  *                                                    tactical drone view: procedural 3D terrain
- *  off            NEXT_PUBLIC_DISABLE_3D_TILES=1   → vector basemap globe + procedural tactical terrain only
+ *  off            NEXT_PUBLIC_DISABLE_3D_TILES=1   → Blue Marble globe + procedural tactical terrain only
  *
  * Both credentials are client-exposed by design (they are used in the browser);
  * restrict them by HTTP referrer / API scope in the provider console.
@@ -40,10 +40,8 @@ export const MAP_ROUTE_LABEL: Record<MapRoute['kind'], string> = {
   'google-direct': 'GOOGLE 3D TILES',
   'google-ion': 'GOOGLE 3D · CESIUM ION',
   keyless: 'KEYLESS TERRAIN · ESRI IMAGERY',
-  off: 'VECTOR BASEMAP',
+  off: 'NASA BLUE MARBLE',
 };
 
-/** Raster basemap for the `off` route: NASA GIBS Blue Marble (no key, CORS enabled). */
-export const BASEMAP_TILE_URL =
-  process.env.NEXT_PUBLIC_BASEMAP_TILE_URL ??
-  'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg';
+/** Optional {z}/{x}/{y} raster map drawn over the bundled Blue Marble when 3D tiles are off or unreachable. */
+export const BASEMAP_TILE_URL = process.env.NEXT_PUBLIC_BASEMAP_TILE_URL;

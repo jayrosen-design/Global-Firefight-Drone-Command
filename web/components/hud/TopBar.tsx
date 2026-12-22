@@ -13,8 +13,8 @@ export function TopBar() {
   const simTime = useGame((s) => s.simTime);
   const scenario = useGame((s) => s.scenario);
   const paused = useGame((s) => s.paused);
-  const timeScale = useGame((s) => s.timeScale);
   const mode = useGame((s) => s.mode);
+  const timeScale = useGame((s) => s.timeScale);
   const feedStatus = useGame((s) => s.feedStatus);
   const togglePause = useGame((s) => s.togglePause);
   const setTimeScale = useGame((s) => s.setTimeScale);
@@ -28,7 +28,7 @@ export function TopBar() {
       <div className="glass flex items-center gap-3 px-4 py-2">
         <div className="brand">
           <div className="brand__title">GLOBAL FIREFIGHT</div>
-          <div className="brand__sub">DRONE COMMAND · {mode === 'tactical' ? 'TACTICAL' : 'GLOBAL RTS'}</div>
+          <div className="brand__sub">DRONE COMMAND · GLOBAL RTS</div>
         </div>
       </div>
       <div className="glass flex flex-1 items-center gap-6 px-5 py-2 overflow-x-auto">

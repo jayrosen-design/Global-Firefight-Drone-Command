@@ -100,7 +100,8 @@ function FireEntity({ fire }: { fire: Fire }) {
       latLonToVector3(fire.lat, fire.lon, km, group.current.position);
       const facing = position.clone().normalize().dot(camera.position.clone().normalize());
       group.current.visible = facing > -0.05;
-      if (label.current) label.current.style.opacity = facing > 0.08 ? '1' : '0';
+      // From far out a cluster's labels only cover each other; hovering still names one.
+      if (label.current) label.current.style.opacity = facing > 0.08 && (d < 0.7 || selected || hovered) ? '1' : '0';
     }
     flame.uniforms.uTime.value = clock.elapsedTime;
     flame.uniforms.uHeat.value = inten;

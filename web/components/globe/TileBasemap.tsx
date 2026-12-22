@@ -53,8 +53,8 @@ function tileGeometry(x: number, y: number, z: number, seg = 10): BufferGeometry
 
 /**
  * Streams a raster {z}/{x}/{y} basemap onto the globe (God Eye style). Disabled
- * unless NEXT_PUBLIC_BASEMAP_TILE_URL is configured, in which case the vector
- * basemap remains underneath as a fallback while tiles load.
+ * unless NEXT_PUBLIC_BASEMAP_TILE_URL is configured; the bundled Blue Marble
+ * stays underneath while tiles load.
  */
 export function TileBasemap() {
   const tiles = useMemo(() => {

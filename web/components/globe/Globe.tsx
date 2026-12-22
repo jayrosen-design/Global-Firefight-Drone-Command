@@ -1,9 +1,8 @@
 'use client';
 import { useMemo, useRef } from 'react';
-import { BackSide, Color, CustomBlending, type DirectionalLight, OneFactor, OneMinusSrcAlphaFactor, Ray, Vector3 } from 'three';
+import { BackSide, CustomBlending, type DirectionalLight, OneFactor, OneMinusSrcAlphaFactor, Ray, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { EARTH_RADIUS_KM, GLOBE_RADIUS, vector3ToLatLon, WGS84_A, WGS84_B } from '@/lib/geo/wgs84';
-import { buildEarthTexture } from '@/lib/geo/earthTexture';
 import { useGame } from '@/store/gameStore';
 import { TileBasemap } from './TileBasemap';
 import { isDrag } from '@/lib/geo/clicks';
@@ -71,8 +70,8 @@ void main() {
 }`;
 
 /**
- * God Eye globe adapter: a WGS84 unit sphere with a dark tactical basemap,
- * fresnel atmosphere and optional streamed raster tiles. All click handling
+ * God Eye globe adapter: the WGS84 ellipsoid with NASA's Blue Marble,
+ * under streamed 3D or raster tiles, and its atmosphere. All click handling
  * on the bare globe (carrier placement, carrier MOVE orders) lives here.
  */
 /** Ray ∩ sphere of radius r about the origin (closest hit), or null. */
@@ -91,7 +90,12 @@ function hitSphere(ray: Ray, r: number, out: Vector3): Vector3 | null {
 const ELLIPSOID: [number, number, number] = [WGS84_A, WGS84_B, WGS84_A].map((m) => (m / 1000 - 1) / EARTH_RADIUS_KM) as [number, number, number];
 
 export function Globe({ tilesActive = false }: { tilesActive?: boolean }) {
-  const texture = useMemo(() => buildEarthTexture(), []);
+  const texture = useMemo(() => {
+    const t = new TextureLoader().load('/globe/blue-marble.webp');
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }, []);
   const over = useMemo(() => ({ uSun: { value: SUN }, uOver: { value: 1 } }), []);
   const halo = useMemo(() => ({ uSun: { value: SUN }, uOver: { value: 0 } }), []);
 
@@ -123,7 +127,7 @@ export function Globe({ tilesActive = false }: { tilesActive?: boolean }) {
     <group>
       <mesh onClick={onClick} onPointerMissed={() => undefined} scale={tilesActive ? 0.9965 : ELLIPSOID}>
         <sphereGeometry args={[GLOBE_RADIUS, 128, 96]} />
-        <meshStandardMaterial map={texture} roughness={0.85} metalness={0.05} emissive={new Color('#06141f')} emissiveIntensity={0.5} />
+        <meshStandardMaterial map={texture} roughness={0.95} />
       </mesh>
       {!tilesActive && <TileBasemap />}
       {/* Haze over the disc */}

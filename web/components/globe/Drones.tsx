@@ -81,7 +81,7 @@ function Drone({ drone }: { drone: DroneUnit }) {
           <meshBasicMaterial color="#5ef2ff" transparent opacity={0.9} toneMapped={false} />
         </mesh>
       )}
-      {(selected || drone.swarmIndex === 0) && (
+      {selected && (
         <Html ref={label} position={[0, 3, 0]} center zIndexRange={[25, 0]} style={{ pointerEvents: 'none' }}>
           <div className={`hud-label hud-label--drone ${selected ? 'hud-label--selected' : ''}`}>
             <div className="hud-label__title">{drone.callSign}{drone.swarmSize > 1 ? ` ×${drone.swarmSize}` : ''}</div>
