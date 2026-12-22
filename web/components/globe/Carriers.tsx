@@ -46,7 +46,7 @@ function Carrier({ carrier }: { carrier: CarrierVehicle }) {
         <CarrierModel country={carrier.country} selected={selected} detail="low" />
       </group>
       <Html ref={label} position={[0, 4.2, 0]} center zIndexRange={[30, 0]} style={{ pointerEvents: 'none' }}>
-        <div className={`hud-label hud-label--carrier ${selected ? 'hud-label--selected' : ''}`}>
+        <div data-rank={selected ? 800 : 400} className={`hud-label hud-label--carrier ${selected ? 'hud-label--selected' : ''}`}>
           <div className="hud-label__title"><Flag code={carrier.country} h={10} /> {fleet.carrier.model}</div>
           <div className="hud-label__meta">
             DRONES {carrier.dronesReady}/{fleet.carrier.droneCapacity}

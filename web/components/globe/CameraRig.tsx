@@ -30,7 +30,8 @@ export function CameraRig() {
       // Keep the camera outside the globe during the slerp-ish lerp.
       const minR = MIN_DISTANCE;
       if (camera.position.length() < minR) camera.position.setLength(minR);
-      if (camera.position.distanceTo(t) < 0.002) target.current = null;
+      // Relative to altitude: a fixed cut-off that is invisible from orbit is half a screen up close.
+      if (camera.position.distanceTo(t) < (t.length() - 1) * 0.004) target.current = null;
     }
     const c = controls.current;
     if (c) {
@@ -46,5 +47,6 @@ export function CameraRig() {
     }
   });
 
-  return <OrbitControls ref={controls} enablePan={false} minDistance={MIN_DISTANCE} maxDistance={5.5} enableDamping dampingFactor={0.08} zoomSpeed={0.6} />;
+  // Taking hold of the globe ends any fly-to still under way.
+  return <OrbitControls ref={controls} onStart={() => (target.current = null)} enablePan={false} minDistance={MIN_DISTANCE} maxDistance={5.5} enableDamping dampingFactor={0.08} zoomSpeed={0.6} />;
 }

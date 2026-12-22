@@ -272,7 +272,7 @@ export const useGame = create<GameState>((set, get) => ({
       windMph: s.wind.speedMph,
       windDirectionDeg: s.wind.directionDeg,
       log: [],
-      cameraRequest: { lat: s.center.lat, lon: s.center.lon, distance: framingDistance(s), nonce: Date.now() },
+      cameraRequest: { ...framing(s), nonce: Date.now() },
     });
     get().pushLog(`[${s.country}] ${s.title} — ${s.location} (${s.year}). Carrier staged at ${s.carrier.label}.`, 'info');
     get().pushLog(`Wind ${s.wind.speedMph} mph ${s.wind.label}. Click a burning fire to launch drones — keep sending them until it's out.`, 'alert');
@@ -649,16 +649,20 @@ function creditExtinguish(fire: Fire, ledger: Ledger, log: (text: string, kind?:
 export const selectFleet = (c: CountryCode) => FLEETS[c];
 
 /**
- * Opening camera distance (globe radii) that spreads the main carrier's reachable fires across the
- * view, so each fire is its own click target. Far clusters (Chongqing → Liangshan) are left to zoom-out.
+ * Opening camera: the main carrier and every fire it can reach, centred in the part of the screen the
+ * panels leave free. Far clusters (Chongqing → Liangshan) are left to zoom-out.
  */
-function framingDistance(s: Scenario): number {
+function framing(s: Scenario): { lat: number; lon: number; distance: number } {
   const range = droneRangeKm(s.country);
-  const reach = s.fires.filter((f) => haversineKm(f, s.carrier) <= range);
-  const radiusKm = Math.max(8, haversineKm(s.carrier, s.center), ...reach.map((f) => haversineKm(f, s.center)));
-  // Cluster radius fills ~55% of the half-height of the 42° field of view.
-  const altitude = radiusKm / 6371 / (0.55 * Math.tan((21 * Math.PI) / 180));
-  return 1 + Math.min(0.6, Math.max(0.008, altitude));
+  const pts = [s.carrier, ...s.fires.filter((f) => haversineKm(f, s.carrier) <= range)];
+  const lats = pts.map((p) => p.lat), lons = pts.map((p) => p.lon);
+  const lat = (Math.min(...lats) + Math.max(...lats)) / 2, lon = (Math.min(...lons) + Math.max(...lons)) / 2;
+  const north = haversineKm({ lat, lon }, { lat: Math.max(...lats), lon }), east = haversineKm({ lat, lon }, { lat, lon: Math.max(...lons) });
+  // Kilometres from the middle of the view to its top edge (42° field of view); the free area is wider than it is tall.
+  const halfKm = Math.max(19, north / 0.3, east / 0.5);
+  const altitude = Math.min(0.6, halfKm / 6371 / Math.tan((21 * Math.PI) / 180));
+  // Aim a little south, so the action sits above the bottom panels.
+  return { lat: lat - (halfKm * 0.16) / 111.2, lon, distance: 1 + altitude };
 }
 
 /** Human label for a feed: the fire it was opened on, a nearby named fire / EONET event / campaign, else coordinates. */

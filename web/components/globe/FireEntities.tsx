@@ -133,6 +133,7 @@ function FireEntity({ fire }: { fire: Fire }) {
         // would draw the label right on top of the fire it names.
         <Html ref={label} position={[0, 0, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
           <div
+            data-rank={selected || hovered ? 900 : fire.extinguished ? 0 : (threat ? 300 : fire.label ? 200 : 100) + fire.initialFrp / 100}
             className={`hud-label ${fire.extinguished ? 'hud-label--out' : selected ? 'hud-label--selected' : ''}`}
             style={{ transform: 'translateY(calc(-50% - 30px))' }}
           >

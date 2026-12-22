@@ -37,7 +37,7 @@ function Marker({ feed, slot }: { feed: LiveFeed; slot: number }) {
         </mesh>
       ))}
       <Html ref={label} position={[0, 2.4, 0]} center zIndexRange={[35, 0]} style={{ pointerEvents: 'none' }}>
-        <div className="hud-label hud-label--feed">FEED {slot}</div>
+        <div data-rank={1000} className="hud-label hud-label--feed">FEED {slot}</div>
       </Html>
     </group>
   );

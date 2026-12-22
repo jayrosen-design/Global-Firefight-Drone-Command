@@ -14,7 +14,7 @@ const FPS = 24;
 const VCLOCK = fs.readFileSync(path.join(HERE, 'vclock.js'), 'utf8');
 
 const STYLE = `
-  body.tr-title .cs, body.tr-clean .thud, body.tr-clean .hud-label { visibility: hidden !important; }
+  body.tr-title .cs, body.tr-clean .thud, body.tr-clean .hud-label, body.tr-rts footer { visibility: hidden !important; }
   #tr-cap { position: fixed; inset: auto 0 0; height: 120px; z-index: 9999; pointer-events: none; display: flex; align-items: flex-end;
     justify-content: center; padding-bottom: 30px; background: linear-gradient(transparent, rgba(0,0,0,0.8)); }
   body.tr-top #tr-cap { inset: 64px 0 auto; height: auto; padding: 0; background: none; }
@@ -166,17 +166,17 @@ const SHOTS = {
     frame: async (r, t, f) => { if (f % 20 === 0) await r.page.keyboard.press(String((Math.floor(f / 20) % 6) + 1)); },
   },
   dispatch: {
-    dur: 5.5, cap: 'Click a fire. <b>Drones launch</b> from the nearest carrier.',
+    dur: 5.5, cap: 'Click a fire. <b>Drones launch</b> from the nearest carrier.', body: 'tr-rts',
     setup: async (r) => {
       await r.run(() => window.__game.getState().startScenario('blacksummer'));
-      await globe(r, -35.8, 150.2, 1.42);
+      await globe(r, -36.2, 148.9, 1.24);
       await r.page.waitForTimeout(4500);
-      await r.run(() => { window.__startManual(); window.__game.setState({ timeScale: 90 }); });
+      await r.run(() => { window.__startManual(); window.__game.setState({ timeScale: 90, selection: null }); });
     },
-    frame: async (r, t, f) => { if (f === 14) await sortie(r, 1); if (f === 34) await sortie(r, 2); if (f === 54) await sortie(r, 3); await globe(r, -35.9 - 0.3 * ease(t / 5), 150.0 - 0.6 * ease(t / 5), 1.42 - 0.3 * ease(t / 5)); },
+    frame: async (r, t, f) => { if (f === 14) await sortie(r, 1); if (f === 34) await sortie(r, 2); if (f === 54) await sortie(r, 3); await globe(r, -36.2 - 0.3 * ease(t / 5), 148.9 + 0.3 * ease(t / 5), 1.24 - 0.1 * ease(t / 5)); },
   },
   split: {
-    dur: 6, cap: 'Watch <b>up to four live feeds</b> while the globe keeps running.', tier: 'medium',
+    dur: 6, cap: 'Watch <b>up to four live feeds</b> while the globe keeps running.', tier: 'medium', body: 'tr-rts',
     setup: async (r) => { await split(r, 'blacksummer'); },
   },
   pilot: {

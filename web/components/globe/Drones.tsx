@@ -83,7 +83,7 @@ function Drone({ drone }: { drone: DroneUnit }) {
       )}
       {selected && (
         <Html ref={label} position={[0, 3, 0]} center zIndexRange={[25, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="hud-label hud-label--drone hud-label--selected">
+          <div data-rank={850} className="hud-label hud-label--drone hud-label--selected">
             <div className="hud-label__title">{drone.callSign}{drone.swarmSize > 1 ? ` ×${drone.swarmSize}` : ''}</div>
             <div className="hud-label__meta">{fleet.drone.model} · {drone.state.toUpperCase()}</div>
           </div>

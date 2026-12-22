@@ -68,7 +68,7 @@ function Beacon({ ev, index }: { ev: EonetEvent; index: number }) {
         <meshBasicMaterial color="#ffb347" toneMapped={false} />
       </mesh>
       <Html ref={label} position={[0, 4.2, 0]} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
-        <div className="hud-label hud-label--beacon">
+        <div data-rank={50} className="hud-label hud-label--beacon">
           <div className="hud-label__title">◈ {ev.title}</div>
           <div className="hud-label__meta">EONET NAMED EVENT</div>
         </div>

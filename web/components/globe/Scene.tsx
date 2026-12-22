@@ -16,6 +16,7 @@ import { Drones } from './Drones';
 import { Trajectories } from './Trajectories';
 import { CameraRig } from './CameraRig';
 import { FeedMarkers } from './FeedMarkers';
+import { LabelDeclutter } from './LabelDeclutter';
 import { GlobePipeline } from '@/components/render/GlobePipeline';
 
 /** Drives the simulation clock from the render loop. */
@@ -65,6 +66,7 @@ export function GlobeScene() {
           <FeedMarkers />
         </Suspense>
       </GlobeTilesContext.Provider>
+      <LabelDeclutter />
       <CameraRig />
       <Simulation />
       <GlobePipeline />
