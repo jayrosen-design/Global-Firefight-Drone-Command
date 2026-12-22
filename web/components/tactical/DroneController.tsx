@@ -8,7 +8,7 @@ import { stepFlight, type FlightState } from '@/lib/sim/flight';
 import { Kind, predictImpact, releaseVelocity } from '@/lib/sim/particles';
 import type { DroneUnit } from '@/lib/engine/DroneUnit';
 import { sameSortie, useGame, type VisionMode } from '@/store/gameStore';
-import { radar, useTelemetry } from '@/store/telemetryStore';
+import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
 import { FlightAudio } from '@/lib/audio';
 import { DroneModel } from '@/components/models/DroneModel';
 import { CarrierModel } from '@/components/models/CarrierModel';
@@ -29,6 +29,8 @@ const SCOOP_ALTITUDE = 17;
 const SCOOP_RATE = 0.45;
 const FOOTPRINT = 30;
 const PATH_POINTS = 40;
+/** Seconds of slow motion when a fire goes out. */
+const HERO = 2.4;
 
 /** Impact ring: idle cyan, warming to gold as the footprint covers more flame. */
 const AIM = /* glsl */ `
@@ -78,7 +80,7 @@ export function DroneController({
 }) {
   const world = useWorld();
   const terrain = useTacticalTerrain();
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const fleet = FLEETS[drone.country];
   const wingIds = useGame((s) => s.drones.filter((d) => d.id !== drone.id && sameSortie(d, drone)).map((d) => d.id).join());
   const wings = useMemo(() => (wingIds ? wingIds.split(',') : []), [wingIds]);
@@ -90,7 +92,7 @@ export function DroneController({
   const rig = useMemo(
     () => ({
       cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0,
-      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, out: -1, ground: 0, waited: 0,
+      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, ground: 0, waited: 0, hero: 0, out: null as Set<string> | null,
     }),
     // A new world means a new place: start the run-in again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,7 +171,10 @@ export function DroneController({
     // On streamed maps, hold the sortie until there is ground to fly over (but never for more than a few seconds).
     const holding = world.real && rig.ground === 0 && rig.waited < 9;
     if (holding) rig.waited += dtRaw;
-    const dt = st.paused || holding ? 0 : Math.min(dtRaw, 0.05), time = clock.elapsedTime;
+    // Slow motion eases out over its last moments, so control comes back without a jolt.
+    if (!st.paused) rig.hero = Math.max(0, rig.hero - dtRaw);
+    world.pace = 1 - 0.7 * Math.min(1, rig.hero / 0.7);
+    const dt = st.paused || holding ? 0 : Math.min(dtRaw, 0.05) * world.pace, time = clock.elapsedTime;
     const live = st.drones.find((d) => d.id === drone.id);
     const { sim, field, pool, wind } = world;
     const ground = (x: number, z: number) => (world.real ? field.at(x, z) : Math.max(field.at(x, z), WATER_LEVEL));
@@ -265,13 +270,15 @@ export function DroneController({
             const target = sim.massNear(v.x, v.z, window);
             if (!target.id) {
               audio.current?.hit(0);
-              return useTelemetry.getState().set({ lastDropKnockdownMW: 0, lastDropQuality: 0, lastDropAt: performance.now() });
+              return useTelemetry.getState().set({ streak: 0, lastDropKnockdownMW: 0, lastDropQuality: 0, lastDropAt: performance.now() });
             }
             const quality = Math.min(1, (v.hot / v.landed) * 1.5);
-            const mw = useGame.getState().tacticalDrop(target.id, litres, 0.4 + 0.8 * quality);
+            // The lead's aim keeps the streak going; every drop in it hits up to 40% harder.
+            const was = useTelemetry.getState().streak, streak = from > 0 ? was : quality > 0.45 ? was + 1 : 0;
+            const mw = useGame.getState().tacticalDrop(target.id, litres, (0.4 + 0.8 * quality) * (1 + 0.1 * Math.min(4, Math.max(0, streak - 1))));
             fx.punch = Math.max(fx.punch, quality * 0.8);
             rig.trauma = Math.min(1, rig.trauma + quality * 0.35);
-            useTelemetry.getState().set({ lastDropKnockdownMW: mw, lastDropQuality: quality, lastDropAt: performance.now() });
+            useTelemetry.getState().set({ streak, lastDropKnockdownMW: mw, lastDropQuality: quality, lastDropAt: performance.now() });
             audio.current?.hit(quality);
           },
         });
@@ -338,16 +345,29 @@ export function DroneController({
     }
     if (!nearCiv || !k.has('r')) rig.rescueHold = 0;
 
-    updateCamera(camera as PerspectiveCamera, rig, s, { mode: mode.current, speed: speed / (spec.maxSpeed * terrain.speedScale), heat, time, dt: Math.min(dtRaw, 0.05), ground, real: terrain.real, front: sim.fronts.find((f) => f.id === near.id), impact: hit });
+    // A fire just went out: slow down, circle it, and let the ground steam.
+    const out = new Set(st.fires.filter((f) => f.extinguished).map((f) => f.id));
+    for (const id of out) {
+      if (!rig.out || rig.out.has(id)) continue;
+      audio.current?.fireOut();
+      const f = sim.fronts.find((q) => q.id === id);
+      if (!f || Math.hypot(f.x - s.x, f.z - s.z) > f.radius + 900) continue;
+      rig.hero = HERO;
+      for (let i = 0; i < 90; i++) {
+        const a = Math.random() * 6.283, r = f.radius * Math.sqrt(Math.random()), x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
+        pool.spawn(Kind.Steam, x, ground(x, z) + 3, z, wind.x * 0.4, 9 + Math.random() * 12, wind.y * 0.4, 12 + Math.random() * 14, 4 + Math.random() * 4, 0.86, 0.85, 0.83, Math.random());
+      }
+    }
+    rig.out = out;
+
+    updateCamera(camera as PerspectiveCamera, rig, s, { mode: rig.hero > 0.35 ? 'cinema' : mode.current, speed: speed / (spec.maxSpeed * terrain.speedScale), heat, time, dt: Math.min(dtRaw, 0.05), ground, real: terrain.real, front: sim.fronts.find((f) => f.id === near.id), impact: hit });
     fx.scan.set(s.x, s.y, s.z);
+    if (beacon.el) placeBeacon(beacon.el, camera as PerspectiveCamera, size, s, sim.fronts, ground, rig.tmp, rig.hero > 0);
 
     // HUD at 15 Hz: smooth to read, and React stays out of the frame loop.
     if (time < rig.nextHud) return;
     rig.nextHud = time + 1 / 15;
     const water = nearestRefill(world, s, pad);
-    const out = st.fires.filter((f) => f.extinguished).length;
-    if (rig.out >= 0 && out > rig.out) audio.current?.fireOut();
-    rig.out = out;
     let loud = 0;
     for (const f of sim.fronts) loud = Math.max(loud, Math.min(1, f.mass / 90) / (1 + (Math.max(0, Math.hypot(f.x - s.x, f.z - s.z, agl) - f.radius) / 170) ** 2));
     audio.current?.update({ speed: Math.min(1, speed / spec.maxSpeed), load, climb: s.vy / 20, fire: loud, scooping }, !st.paused && useTelemetry.getState().sound);
@@ -478,6 +498,28 @@ function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState,
     camera.fov += (fov - camera.fov) * (1 - Math.exp(-3 * o.dt));
     camera.updateProjectionMatrix();
   }
+}
+
+/** Pins the marker over the nearest burning front, or to the edge of the screen on the side to turn to. */
+function placeBeacon(el: HTMLDivElement, camera: PerspectiveCamera, size: { width: number; height: number }, s: FlightState, fronts: World['sim']['fronts'], ground: (x: number, z: number) => number, v: Vector3, hide: boolean) {
+  let best: (typeof fronts)[number] | null = null, dist = Infinity;
+  for (const f of fronts) {
+    const d = Math.hypot(f.x - s.x, f.z - s.z) - f.radius;
+    if (f.mass > 1 && d < dist) [best, dist] = [f, d];
+  }
+  if (!best || hide) return void (el.style.opacity = '0');
+  v.set(best.x, ground(best.x, best.z) + 90, best.z).applyMatrix4(camera.matrixWorldInverse);
+  const behind = v.z > 0;
+  v.applyMatrix4(camera.projectionMatrix);
+  let x = behind ? -v.x : v.x, y = behind ? -1 : v.y;
+  const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.74;
+  // Over the fire the flames speak for themselves.
+  el.style.opacity = off ? '1' : String(Math.max(0, Math.min(1, (dist - 350) / 250)));
+  if (off) [x, y] = behind ? [Math.sign(x || 1) * 0.9, 0] : [Math.max(-0.9, Math.min(0.9, x)), Math.max(-0.4, Math.min(0.74, y))];
+  el.style.transform = `translate(${((x + 1) / 2) * size.width}px, ${((1 - y) / 2) * size.height}px)`;
+  el.dataset.side = !off || Math.abs(x) < 0.9 ? '' : x > 0 ? 'right' : 'left';
+  const label = dist > 999 ? `${(dist / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(dist / 10) * 10)} m`;
+  if (el.lastElementChild!.textContent !== label) el.lastElementChild!.textContent = label;
 }
 
 const RADAR_RANGE = 1000;

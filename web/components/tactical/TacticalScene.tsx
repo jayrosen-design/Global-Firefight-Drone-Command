@@ -85,7 +85,8 @@ export function TacticalScene() {
   if (!origin || !droneId) return null;
   return (
     <Canvas className="absolute inset-0" camera={{ position: [0, 300, 900], fov: 60, near: 1.5, far: 24000 }} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }} dpr={[0.75, 2]} shadows={{ type: PCFSoftShadowMap }} flat>
-      <TacticalWorld origin={origin} seed={seed}>
+      {/* Keyed by place: repositioning to another fire starts a fresh scene. */}
+      <TacticalWorld key={`${origin.lat},${origin.lon}`} origin={origin} seed={seed}>
         <TacticalContent origin={origin} seed={seed} droneId={droneId} />
       </TacticalWorld>
       <Simulation />

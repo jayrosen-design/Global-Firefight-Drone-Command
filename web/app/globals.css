@@ -376,6 +376,15 @@ select.btn { appearance: none; }
 @keyframes hit-pop { 0% { opacity: 0; transform: translate(-50%, 14px) scale(.7); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 22% { transform: translate(-50%, 0) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -26px); } }
 .fhud__prompt { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: #fff; white-space: nowrap; text-shadow: 0 1px 4px #000, 0 0 14px rgba(0,0,0,0.8); }
 .fhud__drop { color: #ffd27a; }
+.hit em { margin-top: 6px; padding: 2px 10px; border-radius: 99px; background: #ffb02e; color: #1d0d02; font-style: normal; font-weight: 900; font-size: 12px; letter-spacing: 0.16em; text-shadow: none; }
+.fhud__next { pointer-events: auto; padding: 9px 18px; border: 0; border-radius: 99px; background: #7dffb3; color: #032012; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 0 26px rgba(125,255,179,0.45); text-shadow: none; }
+.fhud__next:hover, .fhud__next:focus-visible { background: #b6ffd6; }
+.fhud__beacon { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; color: #ffb35c; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-shadow: 0 1px 3px #000; }
+.fhud__beacon i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid currentColor; transform: rotate(45deg); box-shadow: 0 0 12px rgba(255,130,40,0.8); }
+.fhud__beacon[data-side='right'] i { border-width: 3px 3px 0 0; box-shadow: none; } .fhud__beacon[data-side='left'] i { border-width: 0 0 3px 3px; box-shadow: none; }
+.fhud__beacon span { position: absolute; top: 14px; transform: translateX(-50%); white-space: nowrap; }
+.fhud__hop { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center; font-size: 11px; letter-spacing: 0.4em; color: rgba(255,255,255,0.6); }
+.fhud__hop b { font-size: 26px; letter-spacing: 0.06em; color: #fff; }
 .fhud__arrow { display: inline-block; font-style: normal; transition: transform .12s linear; margin-right: 4px; }
 .fhud__gauges { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 26px; padding: 12px 22px; border-radius: 10px; background: rgba(3,8,13,0.5); box-shadow: 0 0 0 1px rgba(255,255,255,0.07); backdrop-filter: blur(8px); }
 .fhud__k { font-size: 9px; letter-spacing: 0.2em; color: rgba(255,255,255,0.55); white-space: nowrap; }

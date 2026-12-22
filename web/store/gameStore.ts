@@ -90,6 +90,8 @@ interface GameState {
   /** Feed most recently opened or re-focused (briefly highlighted). */
   activeFeedId: string | null;
   outcome: MissionOutcome;
+  /** Seconds a piloted win has been left on screen before the debrief. */
+  winHold: number;
 
   openFeed: (ll: LatLon, opts?: { fireId?: string; label?: string; carrierId?: string; focus?: FeedFocus; vision?: VisionMode }) => void;
   setFeedVision: (id: string, vision: VisionMode) => void;
@@ -114,6 +116,8 @@ interface GameState {
   deploySuppressant: (fireId: string) => void;
   enterTactical: (droneId?: string) => void;
   exitTactical: () => void;
+  /** Fly the piloted sortie straight to the nearest fire still burning: a full tank, at the battery cost of the distance. */
+  nextFire: () => void;
   setVisionMode: (m: VisionMode) => void;
   /** Credit a piloted drop. The tank was debited at release; `effect` scales knock-down by how well it was placed. */
   tacticalDrop: (fireId: string, litres: number, effect: number) => number;
@@ -130,6 +134,7 @@ interface GameState {
 }
 
 const MAX_LOG = 60;
+const WIN_HOLD = 4;
 
 export const useGame = create<GameState>((set, get) => ({
   mode: 'menu',
@@ -158,6 +163,7 @@ export const useGame = create<GameState>((set, get) => ({
   feeds: [],
   activeFeedId: null,
   outcome: null,
+  winHold: 0,
 
   openFeed: (ll, opts = {}) => {
     const s = get();
@@ -423,6 +429,26 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   exitTactical: () => set({ mode: 'rts', timeScale: 60, visionMode: 'standard' }),
+
+  nextFire: () => {
+    const s = get();
+    const lead = s.drones.find((d) => d.id === s.tacticalDroneId);
+    const next = lead && nextBurning(s, lead);
+    if (!lead || !next) return;
+    const { battery, fire } = next;
+    if (battery <= 0) {
+      get().pushLog(`${fire.label ?? 'The next fire'} is too far for the battery left — fly it home and launch a fresh sortie.`, 'alert');
+      return;
+    }
+    set({
+      drones: s.drones.map((d) => {
+        if (!sameSortie(d, lead)) return d;
+        const carrier = s.carriers.find((c) => c.id === d.carrierId);
+        return { ...d, targetFireId: fire.id, destination: { lat: fire.lat, lon: fire.lon }, distanceKm: carrier ? haversineKm(carrier, fire) : d.distanceKm, battery, payloadLitres: d.payloadMax, state: 'onstation' as const, t: 1 };
+      }),
+    });
+    get().pushLog(`${lead.callSign} repositioned to ${fire.label ?? 'the next fire'}.`, 'info');
+  },
   setVisionMode: (visionMode) => set({ visionMode }),
 
   tacticalDrop: (fireId, litres, effect) => {
@@ -576,6 +602,9 @@ export const useGame = create<GameState>((set, get) => ({
       else if (!drones.length && s.budgetUSD - totalSuppressionCost(ledger) < cheapestSortie)
         outcome = { result: 'defeat', reason: 'Budget exhausted with fires still burning.' };
     }
+    // Won from the cockpit: let the moment play out before the debrief.
+    const winHold = outcome?.result === 'victory' && s.mode === 'tactical' ? s.winHold + dtReal : 0;
+    if (winHold > 0 && winHold < WIN_HOLD) outcome = null;
     if (outcome) {
       mode = 'debrief';
       logs.push([outcome.result === 'victory' ? `MISSION ACCOMPLISHED — ${outcome.reason}` : `MISSION FAILED — ${outcome.reason}`, outcome.result === 'victory' ? 'success' : 'alert']);
@@ -591,12 +620,21 @@ export const useGame = create<GameState>((set, get) => ({
       selection,
       mode,
       tacticalDroneId,
+      winHold,
       log,
       timeScale: mode !== s.mode ? 60 : s.timeScale,
       ...(outcome ? { outcome, paused: true, visionMode: 'standard' as VisionMode } : {}),
     });
   },
 }));
+
+/** Nearest other fire still burning, and the battery left after flying there. */
+export function nextBurning(s: GameState, lead: DroneUnit) {
+  const km = (f: Fire) => haversineKm(lead.destination, f);
+  const fire = s.fires.filter((f) => !f.extinguished && f.id !== lead.targetFireId).sort((a, b) => km(a) - km(b))[0];
+  // droneRangeKm is a round trip on 80% of the battery, so one kilometre costs 40 / range.
+  return fire ? { fire, km: km(fire), battery: lead.battery - (km(fire) * 40) / droneRangeKm(lead.country) } : null;
+}
 
 /** Same launch: the lead and the swarm mates that fly with it. */
 export const sameSortie = (a: DroneUnit, b: DroneUnit) => a.id === b.id || (a.swarmSize > 1 && a.carrierId === b.carrierId && a.targetFireId === b.targetFireId && a.sortie === b.sortie);

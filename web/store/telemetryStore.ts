@@ -16,6 +16,8 @@ interface Telemetry {
   /** How much of the last drop landed on flame, 0–1; `lastDropAt` (ms) re-triggers the readout. */
   lastDropQuality: number;
   lastDropAt: number;
+  /** Consecutive solid hits; each one makes the next drop bite harder. */
+  streak: number;
   /** Burning mass inside the predicted footprint, 0–1. */
   aim: number;
   /** Over open water and low enough to fill the tank. */
@@ -43,6 +45,7 @@ export const useTelemetry = create<Telemetry>((set) => ({
   lastDropKnockdownMW: 0,
   lastDropQuality: 0,
   lastDropAt: 0,
+  streak: 0,
   aim: 0,
   scooping: false,
   waterBearing: 0,
@@ -56,3 +59,6 @@ export const useTelemetry = create<Telemetry>((set) => ({
 
 /** Draws the tactical radar into a 2D context; set by the 3D scene, called by the HUD a few times a second. */
 export const radar: { paint: ((ctx: CanvasRenderingContext2D, size: number) => void) | null } = { paint: null };
+
+/** Marker over the nearest burning front. The 3D scene moves this element every frame, so it stays glued to the fire. */
+export const beacon: { el: HTMLDivElement | null } = { el: null };

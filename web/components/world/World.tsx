@@ -47,6 +47,8 @@ export interface World {
   real: boolean;
   wind: Vector2;
   windDir: [number, number];
+  /** Speed of time in this view: 1, or less while a fire going out plays in slow motion. */
+  pace: number;
   /** Drops in the air, by id. */
   salvos: Map<number, Salvo>;
   releaseSalvo: (s: Omit<Salvo, 'pending' | 'landed' | 'hot' | 'x' | 'z'> & { count: number }) => number;
@@ -115,6 +117,7 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
     real,
     wind,
     windDir,
+    pace: 1,
     salvos,
     releaseSalvo: ({ count, ...s }) => {
       salvos.set(++salvoSeq, { ...s, pending: count, landed: 0, hot: 0, x: 0, z: 0 });
@@ -134,7 +137,7 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
 function WorldRuntime({ world, fires, vision, live }: { world: World; fires: LocalFire[]; vision: VisionMode; live: boolean }) {
   const sources = useMemo<FireSource[]>(() => [], []);
   useFrame(({ clock }, dtRaw) => {
-    const dt = Math.min(dtRaw, 0.1);
+    const dt = Math.min(dtRaw, 0.1) * world.pace;
     const { uniforms: u, sim, field, pool, salvos, wind, windDir, real } = world;
     const st = useGame.getState();
     const running = live && !st.paused;

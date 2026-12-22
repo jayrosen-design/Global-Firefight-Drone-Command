@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useGame, type VisionMode } from '@/store/gameStore';
-import { radar, useTelemetry } from '@/store/telemetryStore';
+import { nextBurning, useGame, type VisionMode } from '@/store/gameStore';
+import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
 import { FLEETS } from '@/lib/config/fleets';
 import { finalScore, fmtUSD, totalSuppressionCost } from '@/lib/engine/economics';
 import { TIERS, useQuality } from '@/lib/render/quality';
@@ -31,6 +31,7 @@ export function TacticalHUD() {
   const t = useTelemetry();
   const { fires, drones, ledger, budgetUSD, scenario, setVisionMode, exitTactical, endMission, togglePause } = useGame.getState();
   const [help, setHelp] = useState(true);
+  const [hop, setHop] = useState<string | null>(null);
   useEffect(() => {
     // Controls show on the way in, then get out of the picture; H brings them back.
     const hide = window.setTimeout(() => setHelp(false), 14000);
@@ -38,6 +39,7 @@ export function TacticalHUD() {
       if (e.key.toLowerCase() === 'h') setHelp((v) => !v);
       if (e.key.toLowerCase() === 'p') useGame.getState().togglePause();
       if (e.key.toLowerCase() === 'm') toggleSound();
+      if (e.key.toLowerCase() === 'n' && !e.repeat) goToNext(setHop);
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -50,6 +52,7 @@ export function TacticalHUD() {
   if (!drone) return null;
   const fleet = FLEETS[drone.country];
   const target = fires.find((f) => f.id === t.targetFireId);
+  const done = fires.find((f) => f.id === drone.targetFireId)?.extinguished, next = done ? nextBurning(useGame.getState(), drone) : null;
   const perDrop = Math.max(80, drone.payloadMax / 6), pips = Math.max(1, Math.ceil(drone.payloadMax / perDrop));
   const full = drone.payloadLitres / perDrop, pct = Math.round((drone.payloadLitres / drone.payloadMax) * 100);
   const empty = drone.payloadLitres <= 0.5;
@@ -82,10 +85,14 @@ export function TacticalHUD() {
         </div>
       </header>
 
-      {t.lastDropAt > 0 && <HitReadout key={t.lastDropAt} mw={t.lastDropKnockdownMW} quality={t.lastDropQuality} />}
+      {t.lastDropAt > 0 && <HitReadout key={t.lastDropAt} mw={t.lastDropKnockdownMW} quality={t.lastDropQuality} streak={t.streak} />}
+
+      <div ref={(el) => { beacon.el = el; }} className="fhud__beacon" aria-hidden><i /><span /></div>
 
       <div className="fhud__prompt" role="status">
         {t.nearCivilian ? <span className="thud__alert">SURVIVOR BELOW — HOLD <kbd>R</kbd> TO EXTRACT</span>
+          : next ? <button className="fhud__next" onClick={() => goToNext(setHop)}><kbd>N</kbd> NEXT FIRE{next.fire.label ? ` — ${next.fire.label}` : ''} · {next.km.toFixed(0)} km{next.battery <= 0 ? ' · OUT OF RANGE' : ''}</button>
+          : done ? <span className="fhud__drop">EVERY FIRE IS OUT</span>
           : t.scooping ? <span>FILLING TANK <b>{pct}%</b></span>
           : empty ? <span className="thud__alert"><i className="fhud__arrow" style={{ transform: `rotate(${t.waterBearing}deg)` }}>▲</i> TANK EMPTY — {refill.toUpperCase()} · {fmtDist(t.waterDistance)}</span>
           : t.aim > 0.35 ? <span className="fhud__drop">ON TARGET — <kbd>SPACE</kbd> TO DROP</span>
@@ -131,6 +138,7 @@ export function TacticalHUD() {
           <div><kbd>SHIFT</kbd> boost</div>
           <div><kbd>SPACE</kbd> drop</div>
           <div><kbd>R</kbd> lift a survivor out</div>
+          <div><kbd>N</kbd> next fire</div>
           <div><kbd>V</kbd> sensor · <kbd>C</kbd> camera</div>
           <div><kbd>P</kbd> pause · <kbd>M</kbd> sound</div>
           <div><kbd>H</kbd> hide this</div>
@@ -138,12 +146,26 @@ export function TacticalHUD() {
       )}
       <Toasts />
       {paused && <div className="fhud__paused">PAUSED</div>}
-      <div className={`fhud__veil ${t.mapStatus === 'loading' ? 'is-on' : ''}`} aria-hidden />
+      <div className={`fhud__veil ${hop || t.mapStatus === 'loading' ? 'is-on' : ''}`} aria-hidden />
+      {hop && <div className="fhud__hop">EN ROUTE<b>{hop}</b></div>}
       {t.mapStatus === 'loading' && <div className="thud__mapstatus">◌ STREAMING {MAP_ROUTE_LABEL[MAP_ROUTE.kind]}…</div>}
       {t.mapStatus === 'failed' && <div className="thud__mapstatus thud__mapstatus--warn">⚠ MAP UNAVAILABLE — PROCEDURAL TERRAIN</div>}
       <div className="fhud__mission">{scenario ? `${scenario.title} · ${scenario.year}` : 'FREE PLAY'} · {t.civiliansRemaining} survivor{t.civiliansRemaining === 1 ? '' : 's'} to find</div>
     </div>
   );
+}
+
+/** Cut to black, move the sortie, and lift the veil once the new scene has drawn. */
+function goToNext(setHop: (label: string | null) => void) {
+  const s = useGame.getState(), lead = s.drones.find((d) => d.id === s.tacticalDroneId), next = lead && nextBurning(s, lead);
+  if (!next) return;
+  if (next.battery <= 0) return s.nextFire(); // logs why it can't
+  setHop(next.fire.label ?? 'Next fire');
+  window.setTimeout(() => {
+    useGame.getState().nextFire();
+    useTelemetry.getState().set({ streak: 0, lastDropAt: 0 });
+  }, 60);
+  window.setTimeout(() => setHop(null), 1500);
 }
 
 const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
@@ -157,10 +179,10 @@ function Read({ k, v, u, warn }: { k: string; v: string; u: string; warn?: boole
   );
 }
 
-function HitReadout({ mw, quality }: { mw: number; quality: number }) {
+function HitReadout({ mw, quality, streak }: { mw: number; quality: number; streak: number }) {
   if (mw <= 0) return <div className="hit hit--miss">MISSED THE FIRE</div>;
   const word = quality > 0.8 ? 'DIRECT HIT' : quality > 0.45 ? 'SOLID HIT' : 'EDGE OF THE FIRE';
-  return <div className={`hit ${quality > 0.8 ? 'hit--best' : ''}`}><b>−{mw.toFixed(0)} MW</b><span>{word}</span></div>;
+  return <div className={`hit ${quality > 0.8 ? 'hit--best' : ''}`}><b>−{mw.toFixed(0)} MW</b><span>{word}</span>{streak > 1 && <em>×{streak} STREAK</em>}</div>;
 }
 
 /** Nose-up map painted straight from the fire simulation, 8 times a second. */
