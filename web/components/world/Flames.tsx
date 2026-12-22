@@ -53,7 +53,7 @@ void main() {
   c = mix(c, vec3(4.6, 1.55, 0.20), smoothstep(0.36, 0.74, temp));
   c = mix(c, vec3(6.0, 3.6, 1.1), smoothstep(0.80, 1.0, temp));
   if (uVision > 1.5) { gl_FragColor = vec4(a * 0.5, 0.0, 0.0, a * 0.5); return; }
-  if (uVision > 0.5) { gl_FragColor = vec4(vec3(3.5) * a, a); return; }
+  if (uVision > 0.5) { gl_FragColor = vec4(vec3(mix(0.7, 6.5, temp * temp)) * a, a * 0.75); return; }   // hottest at the root, so each tongue still reads
   vec3 v = vWp - cameraPosition;
   float haze = exp(-length(v) * uFog.x * 0.55);
   gl_FragColor = vec4(c * a * haze, a * mix(0.6, 0.92, temp));   // hot flame hides what is behind it, so sheets of fire keep their shape

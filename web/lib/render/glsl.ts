@@ -103,7 +103,7 @@ float thermal(vec2 xz, float base) {
   vec4 s = burnState(xz + (texture2D(uNoise, xz * 0.012).rb - 0.5) * 20.0);
   float n = texture2D(uNoise, xz * 0.05).r;
   float halo = onGrid(gridUv(xz)) * textureLod(uBurn, gridUv(xz), 3.0).r;
-  return max(base + n * 0.05 + s.g * 0.2 * (0.6 + n) + halo * 0.55 - s.b * 0.16, 0.012) + s.r * 5.0;
+  return max(base + n * 0.05 + s.g * 0.2 * (0.6 + n) + halo * 0.55 - s.b * 0.16, 0.012) + s.r * (0.55 + n * 0.9);
 }
 `;
 

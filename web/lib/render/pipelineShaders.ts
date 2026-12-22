@@ -196,10 +196,10 @@ void main() {
     col = srgb(clamp(col, 0.0, 1.0));
   } else if (uVision > 0.5) {
     // Uncooled-sensor look: soft optics, auto-gain, fixed-pattern noise, blooming hot spots.
-    float t = scene(uv).r + texture2D(tBloom, uv).r * 0.9;
+    float t = scene(uv).r + texture2D(tBloom, uv).r * 0.35;
     float line = hash(vec2(floor(uv.y / uPx.y * 0.5), 3.0)) - 0.5;
-    t = 1.0 - exp(-t * 2.35);
-    t = pow(t, 0.86) + line * 0.010 + (hash(uv * 911.0 + fract(uTime)) - 0.5) * 0.045;
+    t = t * 2.6 / (1.0 + t * 2.4);   // long shoulder: flames keep their shape instead of clipping to one white blob
+    t = pow(t, 0.9) + line * 0.010 + (hash(uv * 911.0 + fract(uTime)) - 0.5) * 0.045;
     col = vec3(clamp(t, 0.0, 1.0)) * (1.0 - r2 * 0.55);
   } else {
     // Slight dispersion toward the corners, stronger for a moment after a hit.

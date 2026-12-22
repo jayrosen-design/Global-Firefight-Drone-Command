@@ -180,7 +180,7 @@ const SHOTS = {
     setup: async (r) => { await split(r, 'blacksummer'); },
   },
   pilot: {
-    dur: 9, cap: '<b>Take the stick.</b> Put the ring on the flames, then drop.', body: 'tr-top',
+    dur: 6.5, cap: '<b>Take the stick.</b> Put the ring on the flames, then drop.', body: 'tr-top',
     setup: async (r) => { await r.tactical('paradise'); await r.until((t) => t.near < 340, { alt: 95 }); },
     frame: (r) => r.fly({ alt: 95 }),
   },
@@ -200,11 +200,11 @@ const SHOTS = {
   },
   thermal: {
     dur: 3.5, cap: '<b>Thermal</b> sees people through the smoke.', body: 'tr-top',
-    setup: async (r) => { await r.tactical('saxon'); await r.run(() => window.__game.getState().setVisionMode('ir')); await r.until((t) => t.near < 300, { drop: false, alt: 90 }); },
-    frame: (r) => r.fly({ alt: 90 }),
+    setup: async (r) => { await r.tactical('lahaina'); await r.run(() => window.__game.getState().setVisionMode('ir')); await r.until((t) => t.near < 420, { drop: false, alt: 90 }); },
+    frame: (r) => r.fly({ alt: 85 }),
   },
   lidar: {
-    dur: 3.5, cap: '<b>LIDAR</b> maps the ground under the canopy.', body: 'tr-top',
+    dur: 3.5, cap: '<b>LIDAR</b> strips the smoke away.', body: 'tr-top',
     setup: async (r) => { await r.tactical('lahaina'); await r.run(() => window.__game.getState().setVisionMode('lidar')); await r.until((t) => t.near < 420, { drop: false, alt: 110 }); },
     frame: (r) => r.fly({ alt: 95, drop: false }),
   },

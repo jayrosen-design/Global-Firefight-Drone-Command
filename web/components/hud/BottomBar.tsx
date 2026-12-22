@@ -43,7 +43,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
                 <Kv k="DEPLOY COST" v={fmtUSD(f.costs.deploymentUSD)} />
                 <Kv k="POSITION" v={`${carrier.lat.toFixed(2)}°, ${carrier.lon.toFixed(2)}°`} />
               </div>
-              <div className="mt-2 flex flex-wrap gap-1">
+              <div className={`mt-2 flex-wrap gap-1 ${compact ? 'hidden' : 'flex'}`}>
                 {f.drone.abilities.map((a) => (
                   <span key={a.id} className="chip" title={a.description}>{a.name}</span>
                 ))}
