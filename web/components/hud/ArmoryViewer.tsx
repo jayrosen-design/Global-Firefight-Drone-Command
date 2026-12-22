@@ -39,7 +39,7 @@ function Turntable({ country }: { country: CountryCode }) {
 }
 
 /** Softbox reflections, so paint, carbon and glass read as what they are. */
-function Studio() {
+export function Studio() {
   const { gl, scene } = useThree();
   useEffect(() => {
     const pmrem = new PMREMGenerator(gl), target = pmrem.fromScene(new RoomEnvironment(), 0.03);

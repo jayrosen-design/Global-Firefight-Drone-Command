@@ -36,7 +36,7 @@ export interface FlightEnv {
 const G = 9.81;
 const lerpRate = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
-export function stepFlight(s: FlightState, input: FlightInput, spec: { maxSpeed: number; turnRate: number }, env: FlightEnv, dt: number) {
+export function stepFlight(s: FlightState, input: FlightInput, spec: { maxSpeed: number; turnRate: number; agility?: number }, env: FlightEnv, dt: number) {
   const agility = 1.12 - 0.3 * env.load;
   s.yawRate += (input.turn * spec.turnRate - s.yawRate) * lerpRate(6.5, dt);
   s.yaw += s.yawRate * dt;
@@ -45,7 +45,7 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: { maxSpeed:
   // Ask for a velocity, get an acceleration limited by how far the frame can lean.
   const speed = input.throttle * spec.maxSpeed * (input.boost && input.throttle > 0 ? 1.8 : 1);
   let ax = (fx * speed - s.vx) * 1.5, az = (fz * speed - s.vz) * 1.5;
-  const limit = (input.boost ? 34 : 23) * agility, a = Math.hypot(ax, az);
+  const limit = (input.boost ? 34 : 23) * agility * (spec.agility ?? 1), a = Math.hypot(ax, az);
   if (a > limit) {
     ax *= limit / a;
     az *= limit / a;

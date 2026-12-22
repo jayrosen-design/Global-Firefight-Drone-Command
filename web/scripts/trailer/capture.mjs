@@ -74,6 +74,29 @@ class Rig {
     await this.step(2);
     await this.sight();
   }
+  /** Fly a Drone Blitz round up to the attack on its (`out` + 1)th fire. */
+  async blitz(country, missionId, out) {
+    await this.run((pick) => { const s = window.__game.getState(); s.openBlitz(); s.pickBlitz(pick); s.startBlitz(); }, { country, missionId });
+    await this.page.waitForFunction(() => window.__world?.sim.fronts.length && document.querySelector('.thud'), null, { timeout: 30000 });
+    await this.run(() => window.__startManual());
+    await this.step(2);
+    const round = () => this.run(() => window.__game.getState().blitz);
+    while ((await round()).phase === 'ready') await this.skip(4);
+    for (let k = 0; ; k++) {
+      await this.run(() => {
+        const s = window.__game.getState(), t = window.__telemetry.getState(), far = (f) => Math.hypot(f.local[0] - t.x, f.local[1] - t.z);
+        const next = s.fires.filter((f) => !f.extinguished).sort((a, b) => far(a) - far(b))[0];
+        window.__game.setState({ drones: s.drones.map((d) => ({ ...d, targetFireId: next.id })) });
+      });
+      await this.sight();
+      if (k === out) break;
+      for (let i = 0; i < 700 && (await round()).out === k; i++) {
+        if (i % 40 === 39) await this.sight();
+        await this.fly({ alt: 74 });
+        await this.skip(1, 1000 / FPS);
+      }
+    }
+  }
   /** Pick the hottest stretch of the target's front to attack. */
   async sight() {
     this.mark = await this.run(() => {
@@ -267,6 +290,9 @@ const STILLS = {
   }, 3, UPRIGHT],
   '13-phone-drone': [async (r) => { await r.tactical('paradise'); await r.until((t) => t.near < 330, { drop: false, alt: 95 }); }, 5, UPRIGHT],
   '14-phone-drone-sideways': [async (r) => { await r.tactical('blacksummer'); await r.until((t) => t.drops > 0, { alt: 95 }); await r.skip(26, 1000 / FPS); }, 4, SIDEWAYS],
+  '15-blitz-select': [async (r) => { await r.run(() => { const s = window.__game.getState(); s.openBlitz(); s.pickBlitz({ country: 'CAN', missionId: 'fortmcmurray' }); }); await r.page.waitForTimeout(4500); await r.run(() => window.__startManual()); }, 3],
+  '16-blitz-flight': [async (r) => { await r.blitz('AUS', 'blacksummer', 2); await r.until((t) => t.near < 150, { drop: false, alt: 74 }); await r.until((t) => t.near < 60, { alt: 74 }); await r.skip(12, 1000 / FPS); }, 4],
+  '17-phone-blitz': [async (r) => { await r.run(() => { const s = window.__game.getState(); s.openBlitz(); s.pickBlitz({ country: 'BRA', missionId: 'pantanal' }); }); await r.page.waitForTimeout(4500); await r.run(() => window.__startManual()); }, 3, UPRIGHT],
 };
 
 async function record(id) {

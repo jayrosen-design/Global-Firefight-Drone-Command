@@ -19,9 +19,16 @@ through real key presses and steps the game on a virtual clock, so slow software
 Dual-mode RTS / third-person tactical firefighting simulation on a live NASA fire globe.
 Built with Next.js 14 (App Router), TypeScript, Tailwind, Zustand, Three.js r170 and React Three Fiber.
 
+Two ways to play: the **campaign** (command carriers and drones from the globe, take the stick when you like) and
+**[Drone Blitz](#drone-blitz)** (one drone, one clock, put out every fire in the area).
+
 ### Screenshots
 
 ![A retardant drop on the Currowan megafire front](web/docs/screenshots/05-tactical-drop.webp)
+
+| Drone Blitz: pick a drone and a fire | Drone Blitz: every fire out before the clock |
+| --- | --- |
+| ![Drone Blitz select screen with a 3D drone on a lit pad](web/docs/screenshots/15-blitz-select.webp) | ![Drone Blitz in flight with a countdown clock](web/docs/screenshots/16-blitz-flight.webp) |
 
 | Run-in on the Camp Fire | Night swarm over Chongqing |
 | --- | --- |
@@ -52,7 +59,7 @@ shows the bundled NASA Blue Marble rather than streamed imagery.
 cd web
 npm install
 cp .env.example .env.local   # optional — see below
-npm run dev                  # http://localhost:3000 (landing page) · /play (game)
+npm run dev                  # http://localhost:3000 (landing page) · /play (game) · /blitz (Drone Blitz)
 ```
 
 Without a FIRMS key the app uses a bundled fallback fire dataset so it always runs. For live data set
@@ -61,7 +68,7 @@ Without a FIRMS key the app uses a bundled fallback fire dataset so it always ru
 ### Landing page
 
 `/` is a marketing landing page laid out like a game manual. It opens with the trailer above the fold and has **PLAY DEMO**
-(→ `/play`) and **WISHLIST ON STEAM** buttons. The body walks through six manual chapters (nation select, the globe,
+(→ `/play`), **DRONE BLITZ** (→ `/blitz`) and **WISHLIST ON STEAM** buttons. The body introduces Drone Blitz, then walks through six manual chapters (nation select, the globe,
 dispatch, split view, piloting, debrief), each with a short looping gameplay clip or screenshot. It closes with every
 nation's fleet and every campaign (rendered from the same config as the game), a controls reference and a final call to
 action. Media lives in `web/public/media/`, each clip as WebM (VP9) plus an MP4 fallback.
@@ -144,13 +151,17 @@ A game controller works in the drone view too (`web/lib/gamepad.ts`): left stick
 `A` or `RT` drop, `X` (hold) lift out, `LT` boost, `Y` sensor, `B` camera, `RB` next fire, `Start` pause, `Back` globe. It
 rumbles on release and again when the load lands on fire.
 
+Drone Blitz flies with the same controls; `P` or `ESC` pauses, and there is nothing to hold and no need to stop for a refill. On its
+select screen `←/→` or `1`–`6` picks the drone, `↑/↓` the mission and `Enter` flies. After a round `R` or `Enter` goes again, `N` is the
+next mission and `ESC` changes drone.
+
 #### On a phone or tablet
 
 The game plays upright or sideways, and can be turned mid-flight. On a small screen the panels fold away and the view fills it:
 
-| Globe | Drone view | Drone view, held sideways |
-| --- | --- | --- |
-| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="430"> |
+| Globe | Drone view | Drone Blitz | Drone view, held sideways |
+| --- | --- | --- | --- |
+| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/17-phone-blitz.webp" alt="Picking a drone for Drone Blitz on a phone" width="200"> | <img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="430"> |
 
 | Globe | Drone view |
 | --- | --- |
@@ -175,6 +186,22 @@ doesn't offer that.
 - **When a fire goes out** the view slows down for a moment, then `N` takes the sortie straight to the nearest fire still burning,
   with a full tank, for the battery that distance costs. The HUD warns below 5%; at zero the drone flies itself home and you
   are back on the globe.
+
+#### Drone Blitz
+
+The quick way in: `/blitz`, or the orange button on the country select screen. Pick a drone from the 3D line-up and one of the seven
+campaign fires, count to three and put out every fire in the area before the clock runs out. No briefing, fleet, budget or battery.
+
+- **One small area.** The campaign's 5 to 7 fires are drawn in to within 720 m, keeping their shape and at least 400 m apart, clear of
+  towns and the river. The clock is 75 to 100 seconds. Untouched fires grow by a quarter to a half over a round.
+- **Built for speed.** Drones fly 30% above their rated top speed and lean harder, and a drop lands in about half the time. The tank
+  refills itself in 14 seconds, and at once when a fire goes out. There is no slow motion until the last one.
+- **Six different drones.** Speed and turning come from `fleets.ts`; drop power and tank size are set for the mode in `blitz.ts`. A swarm drops together.
+- **Score.** Megawatts knocked down × combo (up to ×5 for hits in a row), 1,000 a fire, 500 a survivor and 100 for each second left. Flying
+  through a survivor's green smoke picks them up and adds 5 seconds. Any win is bronze; 15% of the clock left is silver and 35% gold.
+- **Another go is instant.** The world stays loaded and only the forest is reset. Best score and medal per mission are kept in the browser.
+- The rules and all the numbers are in `web/lib/engine/blitz.ts`. The clocks were tuned with a scripted pilot that flies by keyboard events:
+  a slow one runs out of time with one fire left on four of the seven missions, a sharp one wins them all, mostly with silver.
 
 #### Graphics and sound
 
@@ -239,7 +266,7 @@ flowchart TB
   subgraph SRV["Server — Next.js 14 App Router · Node runtime"]
     RF["app/api/firms/route.ts<br/>injects FIRMS_MAP_KEY · revalidate 900 s · returns CSV"]
     RE["app/api/eonet/route.ts<br/>category=wildfires&status=open · revalidate 3600 s"]
-    LAYOUT["app/layout.tsx · app/page.tsx<br/>static shell, globals.css (Tailwind)"]
+    LAYOUT["app/layout.tsx · page.tsx · play · blitz<br/>static shell, globals.css (Tailwind)"]
   end
 
   subgraph CLIENT["Browser — React 18 client"]
@@ -263,6 +290,7 @@ flowchart TB
 
     subgraph DOMAIN["Domain engine — lib/engine · lib/geo · lib/config"]
       FIRE["engine/fire.ts<br/>Fire · createScenarioFires · fireFromHotspot<br/>stepFire (growth, damage) · applyDrop"]
+      BZ["engine/blitz.ts<br/>Drone Blitz: arena layout · drone tuning<br/>clock · score · medals · saved bests"]
       DU["engine/DroneUnit.ts<br/>DroneUnit · createDrone · progressRate · batteryDrainPerSec"]
       CV["engine/CarrierVehicle.ts<br/>CarrierVehicle · createCarrier · stepCarrier (rearm, MOVE)"]
       EC["engine/economics.ts<br/>Ledger · livesSavedBonus · totalSuppressionCost · finalScore · fmtUSD"]
@@ -308,6 +336,7 @@ flowchart TB
       THUD["TacticalHUD<br/>gauges · hit readout · radar · prompts<br/>sensor, graphics and sound switches"]
       CHUD["CompactHud · Sheet<br/>phones: status chip, unit card, pull-up sheets<br/>instead of TopBar, BottomBar, panel and log"]
       TCH["TouchControls<br/>stick · DROP · climb · LIFT"]
+      BLZ["components/blitz<br/>BlitzSelect + Hangar (3D drone) · BlitzHUD<br/>clock · fires left · score · result card"]
       DEB["Debrief<br/>outcome · itemised ledger · objectives · grade"]
       FP["FeedPanel · FeedView<br/>≤4 live 3D feeds of clicked globe points<br/>(the same world and pipeline as the drone view)"]
     end
@@ -331,6 +360,7 @@ flowchart TB
   SCC --> GS
   FIRE --> GS
   DU --> GS
+  BZ --> GS
   CV --> GS
   EC --> GS
   EC --> TOP
@@ -347,6 +377,7 @@ flowchart TB
   GS --> GL
   GS --> TL
   GS --> HUD
+  TS --> BLZ
   GB -- "click → openFeed" --> GS
   GS -- "feeds[]" --> FP
   DCT --> TS --> THUD
@@ -487,6 +518,7 @@ classDiagram
     +number timeScale
     +VisionMode visionMode
     +MissionOutcome outcome
+    +BlitzRun blitz
     +tick(dt)
     +dispatchTo(fireId)
     +dispatch(carrierId, fireId)
@@ -526,6 +558,12 @@ stateDiagram-v2
   debrief --> rts : REPLAY
   debrief --> menu : CAMPAIGN SELECT
   rts --> menu : MENU
+  [*] --> blitz : /blitz → openBlitz()
+  menu --> blitz : DRONE BLITZ
+  blitz --> menu : CAMPAIGN
+  blitz --> round : FLY → startBlitz()
+  round --> blitz : CHANGE DRONE
+  round --> round : FLY AGAIN · NEXT MISSION
 
   state rts {
     [*] --> idle
@@ -538,6 +576,13 @@ stateDiagram-v2
     fireSelected --> fireSelected : click again / SEND DRONES → dispatchTo()
     idle --> placingCarrier : fleet panel click
     placingCarrier --> carrierSelected : click globe → placeCarrierAt()
+  }
+
+  state "tactical, with a blitz run" as round {
+    [*] --> ready
+    ready --> live : 3 · 2 · 1 · GO
+    live --> won : last fire out
+    live --> lost : clock at zero
   }
 
   state tactical {
@@ -697,7 +742,7 @@ stand in for them, which keeps the cost flat however much is burning.
 
 #### Runtime notes
 
-* **Simulation clock** — the RTS runs at 60× (1 real second = 1 simulated minute, with 1×/3×/8× multipliers), the tactical view at 6×. A 40 km sortie takes about a minute of real time while property loss stays gradual.
+* **Simulation clock** — the RTS runs at 60× (1 real second = 1 simulated minute, with 1×/3×/8× multipliers), the tactical view at 6×, Drone Blitz at 15×. A 40 km sortie takes about a minute of real time while property loss stays gradual.
 * **Coordinate systems** — globe space is a unit sphere (1 unit = 6371 km); the tactical arena is a local tangent plane in metres with 0.12× geographic compression so a 15 km fire complex fits a ±3 km flyable area.
 * **Data fallback** — when either proxy fails (no key, network policy, upstream error) the store seeds a deterministic offline dataset and the HUD reports `FEED FALLBACK`.
 * **Economic model** — `FinalScore = (PropertyValueSaved + LivesSavedBonus) − TotalSuppressionCost`, where lives bonus = civilians × $10M VSL + residents protected × $12.5K, and cost = deployment + flight time + payload per nation.
@@ -705,7 +750,7 @@ stand in for them, which keeps the cost flat however much is burning.
 ### Code layout
 
 ```
-app/                      Next.js App Router shell + API proxies
+app/                      Next.js App Router shell + API proxies; / (landing), /play and /blitz
   api/firms/route.ts      FIRMS area-CSV proxy (server-side MAP_KEY, 15-min revalidate)
   api/eonet/route.ts      EONET v3 open wildfire events proxy
 lib/geo/wgs84.ts          lat/lon ⇄ globe Cartesian, haversine, great-circle interpolation
@@ -741,6 +786,8 @@ components/render/        HDR pipelines for the drone view and the globe, and th
 components/tactical/      Drone view: scene, terrain provider, survivors, player DroneController
 components/models/        Drone & 6x6 carrier meshes per nation
 scripts/trailer/          Trailer, clip and screenshot capture (capture.mjs, encode.sh)
+components/blitz/         Drone Blitz: select screen with the 3D hangar, HUD and result card
+lib/engine/blitz.ts       Drone Blitz rules: arena, drone tuning, clocks, scoring, medals, saved bests
 components/hud/           TopBar, BottomBar, MissionLog, MissionPanel, Toasts, CountrySelect + ArmoryViewer + MissionBriefing, TacticalHUD, Debrief;
                           CompactHud + Sheet (phones), TouchControls
 ```

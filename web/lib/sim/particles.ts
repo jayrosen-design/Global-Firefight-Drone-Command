@@ -140,13 +140,13 @@ export class ParticlePool {
 }
 
 /** Velocity suppressant leaves the belly tank with. */
-export function releaseVelocity(s: FlightState): [number, number, number] {
-  return [s.vx, s.vy * 0.5 - RELEASE_DOWN, s.vz];
+export function releaseVelocity(s: FlightState, down = RELEASE_DOWN): [number, number, number] {
+  return [s.vx, s.vy * 0.5 - down, s.vz];
 }
 
 /** Where a drop released now will land, flown with the same physics as the real particles. */
-export function predictImpact(s: FlightState, windX: number, windZ: number, ground: (x: number, z: number) => number, path?: Float32Array): { x: number; y: number; z: number; t: number } {
-  let [vx, vy, vz] = releaseVelocity(s);
+export function predictImpact(s: FlightState, windX: number, windZ: number, ground: (x: number, z: number) => number, path?: Float32Array, down?: number): { x: number; y: number; z: number; t: number } {
+  let [vx, vy, vz] = releaseVelocity(s, down);
   let { x, y, z } = s;
   const dt = 0.06;
   const n = path ? path.length / 3 : 0;

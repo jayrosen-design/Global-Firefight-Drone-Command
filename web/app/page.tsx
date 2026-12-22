@@ -4,7 +4,7 @@ import { COUNTRY_CODES, FLEETS, fleetUiColor } from '@/lib/config/fleets';
 import { SCENARIOS } from '@/lib/config/scenarios';
 import { CAMPAIGN_STORIES, pressPhotoUrl } from '@/lib/config/campaignStories';
 import { droneArtUrl, flagUrl, insigniaUrl } from '@/lib/config/teamArt';
-import { PLAY_PATH, REPO_URL, STEAM_PAGE_LIVE, STEAM_URL } from '@/lib/config/site';
+import { BLITZ_PATH, PLAY_PATH, REPO_URL, STEAM_PAGE_LIVE, STEAM_URL } from '@/lib/config/site';
 import './landing.css';
 
 export const metadata: Metadata = {
@@ -33,6 +33,7 @@ function Buttons({ size = 'lg' }: { size?: 'lg' | 'md' }) {
       <Link href={PLAY_PATH} className="lp-btn lp-btn--play">
         <span aria-hidden>▶</span> PLAY DEMO
       </Link>
+      <Link href={BLITZ_PATH} className="lp-btn lp-btn--blitz">DRONE BLITZ</Link>
       <a href={STEAM_URL} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--steam">
         <SteamMark /> WISHLIST ON STEAM
       </a>
@@ -159,6 +160,8 @@ const CONTROLS: [string, string, string][] = [
   ['Drone', 'P · M · H', 'Pause · sound · show or hide the controls'],
   ['Drone', 'Esc', 'Back to the globe'],
   ['Drone', 'Game controller', 'Left stick flies, right stick climbs, A drops, X lifts out, with rumble'],
+  ['Blitz', '← → · ↑ ↓ · Enter', 'Pick a drone · pick a mission · fly'],
+  ['Blitz', 'R · N · Esc', 'Fly again · next mission · pause, or change drone after a round'],
   ['Phone', 'Tap a fire · drag · pinch', 'Send drones · turn · zoom the globe'],
   ['Phone', 'Left thumb · right thumb', 'Fly with the on-screen stick · DROP, climb and descend'],
 ];
@@ -172,6 +175,7 @@ export default function LandingPage() {
           <span className="lp-brand__s">DRONE COMMAND</span>
         </a>
         <nav className="lp-nav__links" aria-label="Sections">
+          <a href="#blitz">Blitz</a>
           <a href="#manual">Manual</a>
           <a href="#nations">Nations</a>
           <a href="#campaigns">Campaigns</a>
@@ -213,6 +217,36 @@ export default function LandingPage() {
         <div className="lp-brief__item"><span>01</span><h3>Real fires</h3><p>Live hotspots from NASA FIRMS satellites and named crises from NASA EONET populate the globe.</p></div>
         <div className="lp-brief__item"><span>02</span><h3>Two scales of play</h3><p>Manage fleets across continents in the RTS view, then pilot a single drone over a single ridge.</p></div>
         <div className="lp-brief__item"><span>03</span><h3>Real stakes</h3><p>Scored on property and lives saved against what every sortie, flight minute and litre costs.</p></div>
+      </section>
+
+      {/* Drone Blitz */}
+      <section className="lp-section" id="blitz">
+        <article className="lp-chapter">
+          <div className="lp-chapter__media">
+            {[
+              ['16-blitz-flight.webp', 'Two fires out, five to go, 78 seconds left'],
+              ['15-blitz-select.webp', 'Pick a drone and a fire, then fly'],
+            ].map(([src, alt]) => (
+              <figure key={src} className="lp-clip">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/media/${src}`} alt={alt} loading="lazy" />
+                <figcaption>{alt}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <div className="lp-chapter__text">
+            <div className="lp-chapter__n">QUICK PLAY</div>
+            <h3>Drone Blitz</h3>
+            <p>No fleet, no budget, no briefing. Pick one of six drones and one of the seven fires, count to three, and put out everything in the area before the clock runs out. Rounds last 75 to 100 seconds and a retry is instant.</p>
+            <ul>
+              <li>Every drone flies differently: Australia’s is fastest, China’s turns tightest, Canada’s hits hardest, Brazil’s carries the most drops.</li>
+              <li>Hits in a row build a <b>combo</b> worth up to ×5. Each fire you put out fills your tank.</li>
+              <li>Fly through <b>green smoke</b> to save a survivor and win five more seconds.</li>
+              <li>Finish early for <b>silver</b> or <b>gold</b>, and beat your best score on every mission.</li>
+            </ul>
+            <div className="lp-cta lp-cta--md"><Link href={BLITZ_PATH} className="lp-btn lp-btn--play">PLAY DRONE BLITZ</Link></div>
+          </div>
+        </article>
       </section>
 
       {/* Manual */}

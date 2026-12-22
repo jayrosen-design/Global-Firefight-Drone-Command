@@ -20,6 +20,9 @@ export function toLocal(origin: LatLon, p: LatLon, compression = COMPRESSION, cl
   return [Math.max(-clampM, Math.min(clampM, x)), Math.max(-clampM, Math.min(clampM, z))];
 }
 
+/** Terrain seed for a place: the same spot always gets the same hills and river. */
+export const siteSeed = (p: LatLon) => Math.abs(Math.round(p.lat * 13 + p.lon * 7)) % 1000;
+
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);

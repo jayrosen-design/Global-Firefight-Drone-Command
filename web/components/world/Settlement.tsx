@@ -6,7 +6,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, MeshLambe
 import { patchWorldMaterial } from '@/lib/render/glsl';
 import { riverDistance, RIVER_HALF_WIDTH } from '@/lib/tactical/local';
 import type { LocalStructure } from '@/components/tactical/useLocalPlacements';
-import type { VisionMode } from '@/store/gameStore';
+import { useGame, type VisionMode } from '@/store/gameStore';
 import { useGroundRing } from './GroundRing';
 import { useWorld } from './World';
 
@@ -90,6 +90,7 @@ function useBuildings(items: Placed[], gable: boolean) {
  */
 export function Settlement({ structures, vision }: { structures: LocalStructure[]; vision: VisionMode }) {
   const world = useWorld();
+  const blitz = useGame((s) => !!s.blitz);
   const key = structures.map((s) => `${s.id}:${Math.round(s.x)}:${Math.round(s.z)}`).join();
   const { houses, blocks } = useMemo(() => {
     const houses: Placed[] = [], blocks: Placed[] = [];
@@ -118,7 +119,8 @@ export function Settlement({ structures, vision }: { structures: LocalStructure[
     <group>
       {houses.length > 0 && <primitive object={houseMesh} />}
       {blocks.length > 0 && <primitive object={blockMesh} />}
-      {structures.map((s) => (
+      {/* Blitz is about the fires; the towns are there, unlabelled. */}
+      {!blitz && structures.map((s) => (
         <Site key={s.id} s={s} vision={vision} />
       ))}
     </group>

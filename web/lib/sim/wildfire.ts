@@ -61,6 +61,10 @@ export class WildfireSim {
   version = 0;
   fronts: FireFront[] = [];
 
+  /** Fuel before anything burned, for `reset`. */
+  private readonly stock: Float32Array;
+  /** How fast flames die once their fire is out, per second. */
+  fade = 0.55;
   private readonly heat: Float32Array;
   /** How hard a cell burned before the water that just hit it; fades in about a second. */
   private readonly doused: Float32Array;
@@ -99,12 +103,23 @@ export class WildfireSim {
         this.height[i] = opts.height(x, z);
       }
     }
+    this.stock = this.fuel.slice();
     const wind = clamp(opts.windMph / 45, 0.1, 1.5);
     for (let d = 0; d < 8; d++) {
       const len = Math.hypot(DX[d], DZ[d]);
       const along = (DX[d] * opts.windDir[0] + DZ[d] * opts.windDir[1]) / len;
       this.windWeight[d] = Math.exp(1.25 * along * wind) / len;
     }
+  }
+
+  /** Unburned again, ready for new fires: far cheaper than building a new grid. */
+  reset() {
+    this.fuel.set(this.stock);
+    for (const a of [this.burn, this.char, this.wet, this.stain, this.heat, this.doused, this.owner, this.queued, this.tex]) a.fill(0);
+    this.active = [];
+    this.seeded = [];
+    this.fronts = [];
+    this.version++;
   }
 
   private random() {
@@ -207,7 +222,7 @@ export class WildfireSim {
       if (b > 0) {
         const k = owner[i] - 1;
         const goal = fuel[i] > 0.03 ? Math.min(1, 0.3 + fuel[i] * 0.9) * vigor[k] * (1 - Math.min(1, wet[i])) : 0;
-        b += (goal - b) * STEP * (goal > b ? 1.3 : 0.55);
+        b += (goal - b) * STEP * (goal > b ? 1.3 : vigor[k] ? 0.55 : this.fade);
         fuel[i] = Math.max(0, fuel[i] - (b * STEP * consume[k]) / FUEL_SECONDS);
         char[i] = Math.min(1, char[i] + b * STEP * 0.22);
         wet[i] = Math.max(0, wet[i] - b * STEP * 0.15);

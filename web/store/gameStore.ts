@@ -10,10 +10,12 @@ import { haversineKm, type LatLon } from '@/lib/geo/wgs84';
 import { applyDrop, BALANCE, createScenarioFires, fireFromHotspot, stepFire, type Fire } from '@/lib/engine/fire';
 import { createCarrier, stepCarrier, type CarrierVehicle } from '@/lib/engine/CarrierVehicle';
 import { batteryDrainPerSec, createDrone, droneRangeKm, nextSortie, progressRate, type DroneUnit } from '@/lib/engine/DroneUnit';
+import { BLITZ, BLITZ_MISSIONS, blitzFires, blitzSortie, comboOf, medalFor, saveBest, type BlitzRun } from '@/lib/engine/blitz';
 import { emptyLedger, fmtUSD, totalSuppressionCost, type Ledger } from '@/lib/engine/economics';
 import { isCompact } from '@/lib/device';
 
-export type GameMode = 'menu' | 'rts' | 'tactical' | 'debrief';
+/** `blitz` is Drone Blitz's drone and mission select; its flying is `tactical` with a `blitz` run in progress. */
+export type GameMode = 'menu' | 'rts' | 'tactical' | 'debrief' | 'blitz';
 export type VisionMode = 'standard' | 'ir' | 'lidar';
 export type Selection = { type: 'carrier' | 'fire' | 'drone'; id: string } | null;
 /** Campaign result: every fire out (victory), or the town lost / budget spent (defeat). Null while playing or after END MISSION. */
@@ -93,6 +95,10 @@ interface GameState {
   outcome: MissionOutcome;
   /** Seconds a piloted win has been left on screen before the debrief. */
   winHold: number;
+  /** The Drone Blitz round being flown, or just finished. */
+  blitz: BlitzRun | null;
+  /** Drone and mission highlighted on the Blitz select screen. */
+  blitzPick: { country: CountryCode; missionId: string };
 
   openFeed: (ll: LatLon, opts?: { fireId?: string; label?: string; carrierId?: string; focus?: FeedFocus; vision?: VisionMode }) => void;
   setFeedVision: (id: string, vision: VisionMode) => void;
@@ -104,6 +110,13 @@ interface GameState {
   startScenario: (id: string) => void;
   startFreePlay: () => void;
   backToMenu: () => void;
+  /** Drone Blitz's select screen. */
+  openBlitz: () => void;
+  pickBlitz: (pick: Partial<GameState['blitzPick']>) => void;
+  /** Fly the picked drone and mission. Also retries: the clock and the fires start over. */
+  startBlitz: () => void;
+  /** Score one press of the button, once the whole sortie's load has landed. */
+  scoreDrop: (mw: number, streak: number) => void;
   select: (s: Selection) => void;
   setHoverFire: (id: string | null) => void;
   beginPlacingCarrier: (c: CountryCode) => void;
@@ -165,6 +178,8 @@ export const useGame = create<GameState>((set, get) => ({
   activeFeedId: null,
   outcome: null,
   winHold: 0,
+  blitz: null,
+  blitzPick: { country: 'USA', missionId: 'paradise' },
 
   openFeed: (ll, opts = {}) => {
     const s = get();
@@ -254,6 +269,7 @@ export const useGame = create<GameState>((set, get) => ({
     set({
       mode: 'rts',
       outcome: null,
+      blitz: null,
       // Campaign fires are the goal; live FIRMS hotspots stay one toggle away instead of competing for clicks.
       showLiveFeed: false,
       feeds: [],
@@ -285,6 +301,7 @@ export const useGame = create<GameState>((set, get) => ({
     set({
       mode: 'rts',
       outcome: null,
+      blitz: null,
       showLiveFeed: true,
       feeds: [],
       activeFeedId: null,
@@ -308,7 +325,35 @@ export const useGame = create<GameState>((set, get) => ({
     get().pushLog('Global free play. Six national carriers are staged at their home bases. Click any live hotspot to engage it.', 'info');
   },
 
-  backToMenu: () => set({ mode: 'menu', outcome: null, selection: null, placingCarrier: null, tacticalDroneId: null, feeds: [], activeFeedId: null }),
+  backToMenu: () => set({ mode: 'menu', blitz: null, outcome: null, selection: null, placingCarrier: null, tacticalDroneId: null, feeds: [], activeFeedId: null }),
+
+  openBlitz: () => set({ mode: 'blitz', blitz: null, scenario: null, fires: [], drones: [], carriers: [], feeds: [], activeFeedId: null, outcome: null, selection: null, placingCarrier: null, tacticalDroneId: null, paused: false, visionMode: 'standard' }),
+  pickBlitz: (pick) => set((s) => ({ blitzPick: { ...s.blitzPick, ...pick } })),
+  startBlitz: () => {
+    const { blitz, blitzPick: { country, missionId } } = get();
+    const s = SCENARIO_BY_ID[missionId], id = (blitz?.id ?? 0) + 1, limit = BLITZ_MISSIONS[missionId].seconds;
+    const fires = blitzFires(s), drones = blitzSortie(country, s, fires[0].id);
+    set({
+      mode: 'tactical',
+      blitz: { id, country, missionId, phase: 'ready', clock: BLITZ.countdown, limit, score: 0, out: 0, drops: 0, hits: 0, bestCombo: 1, rescued: 0, medal: 0, record: false },
+      scenario: s,
+      fires,
+      drones,
+      tacticalDroneId: drones[0].id,
+      ledger: emptyLedger(),
+      simTime: 0,
+      timeScale: BLITZ.timeScale,
+      paused: false,
+      visionMode: 'standard',
+      windMph: s.wind.speedMph,
+      windDirectionDeg: s.wind.directionDeg,
+      log: [],
+    });
+  },
+  scoreDrop: (mw, streak) =>
+    set(({ blitz: b }) => (b?.phase === 'live'
+      ? { blitz: { ...b, drops: b.drops + 1, hits: b.hits + (mw > 0 ? 1 : 0), bestCombo: Math.max(b.bestCombo, comboOf(streak)), score: b.score + Math.round(mw) * comboOf(streak) } }
+      : {})),
 
   select: (selection) => set({ selection, placingCarrier: null, moveArmed: false }),
   setHoverFire: (hoverFireId) => set({ hoverFireId }),
@@ -472,7 +517,7 @@ export const useGame = create<GameState>((set, get) => ({
     ledger.payloadCostUSD += litres * fleet.costs.payloadPerLitreUSD;
     ledger.litresDropped += litres;
     ledger.drops += 1;
-    if (!wasOut && target.extinguished) creditExtinguish(target, ledger, get().pushLog);
+    if (!wasOut && target.extinguished && !s.blitz) creditExtinguish(target, ledger, get().pushLog);
     set({
       fires,
       ledger,
@@ -489,6 +534,8 @@ export const useGame = create<GameState>((set, get) => ({
     }),
 
   rescueCivilian: () => {
+    const { blitz } = get();
+    if (blitz) return set({ blitz: { ...blitz, clock: blitz.clock + BLITZ.survivorSeconds, rescued: blitz.rescued + 1, score: blitz.score + BLITZ.points.survivor } });
     set((s) => ({ ledger: { ...s.ledger, civiliansRescued: s.ledger.civiliansRescued + 1 } }));
     get().pushLog('Civilian extracted — Lives Saved bonus applied.', 'success');
   },
@@ -504,6 +551,7 @@ export const useGame = create<GameState>((set, get) => ({
   tick: (dtReal) => {
     const s = get();
     if (s.paused || (s.mode !== 'rts' && s.mode !== 'tactical')) return;
+    if (s.blitz) return set(stepBlitz(s, s.blitz, Math.min(dtReal, 0.1)));
     const dt = Math.min(dtReal, 0.1) * s.timeScale;
     const fires = s.fires.map((f) => ({ ...f }));
     const carriers = s.carriers.map((c) => ({ ...c, rearmQueue: [...c.rearmQueue] }));
@@ -634,6 +682,32 @@ export const useGame = create<GameState>((set, get) => ({
     });
   },
 }));
+
+/** One frame of a Blitz round: the clock, the fires, the tank that refills itself, and who won. */
+function stepBlitz(s: GameState, b: BlitzRun, dt: number): Partial<GameState> {
+  if (b.phase === 'won' || b.phase === 'lost') return {};
+  let clock = b.clock - dt;
+  if (b.phase === 'ready') return { blitz: clock > 0 ? { ...b, clock } : { ...b, phase: 'live', clock: b.limit } };
+
+  const fires = s.fires.map((f) => ({ ...f }));
+  for (const f of fires) stepFire(f, dt * s.timeScale, s.windMph);
+  const out = fires.filter((f) => f.extinguished).length, won = out === fires.length;
+  // Putting a fire out fills the tank, so a good run never has to stop.
+  const fill = out > b.out ? 1 : dt / BLITZ.refill;
+  const drones = s.drones.map((d) => ({ ...d, payloadLitres: Math.min(d.payloadMax, d.payloadLitres + d.payloadMax * fill) }));
+  let score = b.score + (out - b.out) * BLITZ.points.fireOut;
+  let { medal, record } = b, phase: BlitzRun['phase'] = b.phase;
+  if (won || clock <= 0) {
+    clock = Math.max(0, clock);
+    phase = won ? 'won' : 'lost';
+    if (won) {
+      medal = medalFor(b.limit, clock);
+      score += Math.ceil(clock) * BLITZ.points.secondLeft;
+    }
+    record = saveBest(b.missionId, { score, medal, country: b.country });
+  }
+  return { fires, drones, simTime: s.simTime + dt * s.timeScale, blitz: { ...b, clock, phase, score, out, medal, record } };
+}
 
 /** Nearest other fire still burning, and the battery left after flying there. */
 export function nextBurning(s: GameState, lead: DroneUnit) {

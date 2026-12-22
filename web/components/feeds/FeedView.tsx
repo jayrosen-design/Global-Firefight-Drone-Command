@@ -5,6 +5,7 @@ import { OrbitControls } from '@react-three/drei';
 import { Group, PCFSoftShadowMap, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useGame, type LiveFeed, type VisionMode } from '@/store/gameStore';
+import { siteSeed } from '@/lib/tactical/local';
 import { FLEETS } from '@/lib/config/fleets';
 import { altitudeAt, apexForDistance } from '@/lib/geo/trajectory';
 import { greatCirclePoint, haversineKm } from '@/lib/geo/wgs84';
@@ -219,7 +220,7 @@ function FeedContent({ feed }: { feed: LiveFeed }) {
   const carriers = useMemo(() => useGame.getState().carriers, [ck]);
   /* eslint-enable react-hooks/exhaustive-deps */
   const origin = useMemo(() => ({ lat: feed.lat, lon: feed.lon }), [feed.lat, feed.lon]);
-  const seed = useSeed(feed);
+  const seed = siteSeed(feed);
   const { fires, structures, rangeKm } = useLocalPlacements(origin, scenario, allFires);
   const volume = useMemo(volumeUniforms, []);
   const fx = useMemo<PipelineFx>(() => ({ punch: 0, scan: new Vector3() }), []);
@@ -251,7 +252,6 @@ function FeedContent({ feed }: { feed: LiveFeed }) {
   );
 }
 
-const useSeed = (p: { lat: number; lon: number }) => useMemo(() => Math.abs(Math.round(p.lat * 13 + p.lon * 7)) % 1000, [p.lat, p.lon]);
 
 /** Spectator windows run at 30 fps: smooth enough to watch, and it leaves the frame budget to the globe. */
 function HalfRate() {
@@ -276,7 +276,7 @@ function HalfRate() {
  */
 export function FeedView({ feed }: { feed: LiveFeed }) {
   const origin = useMemo(() => ({ lat: feed.lat, lon: feed.lon }), [feed.lat, feed.lon]);
-  const seed = useSeed(feed);
+  const seed = siteSeed(feed);
   return (
     <Canvas frameloop="never" camera={{ position: [420, 340, 620], fov: 50, near: 1.5, far: 24000 }} dpr={1} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }} shadows={{ type: PCFSoftShadowMap }} flat>
       <HalfRate />

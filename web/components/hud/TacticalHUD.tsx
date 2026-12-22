@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { nextBurning, useGame, type VisionMode } from '@/store/gameStore';
 import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
 import { FLEETS } from '@/lib/config/fleets';
+import type { DroneUnit } from '@/lib/engine/DroneUnit';
 import { finalScore, fmtUSD, totalSuppressionCost } from '@/lib/engine/economics';
 import { TIERS, useQuality } from '@/lib/render/quality';
 import { saveSound } from '@/lib/audio';
@@ -21,7 +22,7 @@ const MODES: { id: VisionMode; label: string }[] = [
 ];
 const RADAR = 172;
 
-function toggleSound() {
+export function toggleSound() {
   const on = !useTelemetry.getState().sound;
   useTelemetry.getState().set({ sound: on });
   saveSound(on);
@@ -61,8 +62,7 @@ export function TacticalHUD() {
   const fleet = FLEETS[drone.country];
   const target = fires.find((f) => f.id === t.targetFireId);
   const done = fires.find((f) => f.id === drone.targetFireId)?.extinguished, next = done ? nextBurning(useGame.getState(), drone) : null;
-  const perDrop = Math.max(80, drone.payloadMax / 6), pips = Math.max(1, Math.ceil(drone.payloadMax / perDrop));
-  const full = drone.payloadLitres / perDrop, pct = Math.round((drone.payloadLitres / drone.payloadMax) * 100);
+  const pct = Math.round((drone.payloadLitres / drone.payloadMax) * 100);
   const empty = drone.payloadLitres <= 0.5;
   const score = finalScore(ledger), left = budgetUSD - totalSuppressionCost(ledger);
   const cls = vision === 'ir' ? 'thud thud--ir' : vision === 'lidar' ? 'thud thud--lidar' : 'thud';
@@ -138,9 +138,7 @@ export function TacticalHUD() {
         {!slim && <Read k="HDG" v={t.heading.toFixed(0).padStart(3, '0')} u="°" />}
         <div className="fhud__tank">
           <div className="fhud__k">{fleet.drone.suppressant.toUpperCase()} <span>{Math.round(drone.payloadLitres)} L</span></div>
-          <div className="fhud__pips">
-            {Array.from({ length: pips }, (_, i) => <i key={i}><em style={{ width: `${Math.max(0, Math.min(1, full - i)) * 100}%` }} /></i>)}
-          </div>
+          <Pips drone={drone} />
         </div>
         <Read k="BATTERY" v={drone.battery.toFixed(0)} u="%" warn={drone.battery < 20} />
       </section>
@@ -226,6 +224,15 @@ function Read({ k, v, u, warn }: { k: string; v: string; u: string; warn?: boole
   );
 }
 
+/** The tank, one block per drop. */
+export function Pips({ drone: d }: { drone: DroneUnit }) {
+  return (
+    <div className="fhud__pips">
+      {Array.from({ length: Math.max(1, Math.ceil(d.payloadMax / d.dropLitres - 0.01)) }, (_, i) => <i key={i}><em style={{ width: `${Math.max(0, Math.min(1, d.payloadLitres / d.dropLitres - i)) * 100}%` }} /></i>)}
+    </div>
+  );
+}
+
 function HitReadout({ mw, quality, out, streak }: { mw: number; quality: number; out: boolean; streak: number }) {
   if (mw <= 0) return <div className="hit hit--miss">MISSED THE FIRE</div>;
   const word = out ? 'THAT PUT IT OUT' : quality > 0.8 ? 'DIRECT HIT' : quality > 0.45 ? 'SOLID HIT' : 'EDGE OF THE FIRE';
@@ -233,7 +240,7 @@ function HitReadout({ mw, quality, out, streak }: { mw: number; quality: number;
 }
 
 /** Nose-up map painted straight from the fire simulation, 8 times a second. */
-function Radar({ size }: { size: number }) {
+export function Radar({ size }: { size: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -255,7 +262,7 @@ function Sensors() {
   );
 }
 
-function Graphics() {
+export function Graphics() {
   const { mode, tier, setMode } = useQuality();
   return (
     <div className="fhud__seg" role="group" aria-label="Graphics quality">

@@ -27,6 +27,7 @@ export function CountrySelect() {
   const [briefingId, setBriefingId] = useState<string | null>(null);
   const startScenario = useGame((s) => s.startScenario);
   const startFreePlay = useGame((s) => s.startFreePlay);
+  const openBlitz = useGame((s) => s.openBlitz);
   const feedStatus = useGame((s) => s.feedStatus);
   const feed = useGame((s) => s.feed);
   const code: CountryCode = COUNTRY_CODES[index];
@@ -74,6 +75,7 @@ export function CountrySelect() {
           <li className={briefing ? 'steps__now' : ''}><span>3</span> BRIEFING</li>
           <li><span>▶</span> DEPLOY</li>
         </ol>
+        <button className="blitz-cta" onClick={openBlitz}><b>DRONE BLITZ</b><span>One drone, beat the clock</span></button>
         <div className="compact:hidden text-right text-[11px] text-white/60">
           <div>FEED <span className="text-cyan-glow">{feedStatus.toUpperCase()}</span>{feed ? ` · ${feed.hotspots.length.toLocaleString()} hotspots · ${feed.events.length} named events` : ''}</div>
           <div className="text-white/40">← → switch nation · 1–6 jump · ENTER briefing</div>

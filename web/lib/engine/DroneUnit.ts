@@ -22,6 +22,8 @@ export interface DroneUnit {
   battery: number; // 0..100
   payloadLitres: number;
   payloadMax: number;
+  /** Litres let go per press of the button. */
+  dropLitres: number;
   flightTimeSec: number;
   /** Orbit angle when on station (radians). */
   orbit: number;
@@ -67,6 +69,7 @@ export function createDrone(
     battery: 100,
     payloadLitres: spec.payloadLitres,
     payloadMax: spec.payloadLitres,
+    dropLitres: Math.max(80, spec.payloadLitres / 6),
     flightTimeSec: 0,
     orbit: (swarmIndex / swarmSize) * Math.PI * 2,
     dropCooldown: 4 + swarmIndex * 1.5,

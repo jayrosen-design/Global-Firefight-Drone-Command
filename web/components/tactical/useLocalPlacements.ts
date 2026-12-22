@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Vector3 } from 'three';
 import { haversineKm, type LatLon } from '@/lib/geo/wgs84';
 import type { Fire } from '@/lib/engine/fire';
 import type { Scenario } from '@/lib/config/scenarios';
@@ -32,14 +33,14 @@ export function useLocalPlacements(origin: LatLon, scenario: Scenario | null, al
   const rangeKm = terrain.real ? 25 : 30;
 
   const nearby = useMemo(
-    () => allFires.filter((f) => haversineKm(origin, { lat: f.lat, lon: f.lon }) < rangeKm).sort((a, b) => haversineKm(origin, a) - haversineKm(origin, b)),
+    () => allFires.filter((f) => f.local || haversineKm(origin, { lat: f.lat, lon: f.lon }) < rangeKm).sort((a, b) => haversineKm(origin, a) - haversineKm(origin, b)),
     // Only recompute when the set of fires changes, not on every FRP tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [origin, rangeKm, allFires.length, allFires.map((f) => f.extinguished).join()],
   );
 
-  const locate = (p: LatLon) => {
-    const v = terrain.project(p);
+  const locate = (p: LatLon & { local?: Fire['local'] }) => {
+    const v = p.local ? new Vector3(p.local[0], terrain.height(...p.local), p.local[1]) : terrain.project(p);
     const [x, z] = terrain.settle(v.x, v.z);
     return { x, y: x === v.x && z === v.z ? v.y : terrain.height(x, z), z };
   };

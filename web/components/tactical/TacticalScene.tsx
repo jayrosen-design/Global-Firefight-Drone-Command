@@ -3,6 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { PCFSoftShadowMap, Vector3 } from 'three';
 import { useGame } from '@/store/gameStore';
+import { useTelemetry } from '@/store/telemetryStore';
+import { BLITZ } from '@/lib/engine/blitz';
+import { siteSeed } from '@/lib/tactical/local';
 import { FLEETS } from '@/lib/config/fleets';
 import type { LatLon } from '@/lib/geo/wgs84';
 import { QUALITY, useQuality } from '@/lib/render/quality';
@@ -15,9 +18,14 @@ import { DroneController } from './DroneController';
 import { TacticalWorld, useTacticalTerrain } from './TacticalWorld';
 import { useLocalPlacements } from './useLocalPlacements';
 
-function Simulation() {
+function Simulation({ round }: { round?: number }) {
   const tick = useGame((s) => s.tick);
-  useFrame((_, dt) => tick(dt), -3);
+  useFrame((_, dt) => {
+    const { blitz } = useGame.getState();
+    // A Blitz countdown waits for its own scene, and on streamed maps for the ground to arrive.
+    if (blitz?.phase === 'ready' && (blitz.id !== round || useTelemetry.getState().mapStatus === 'loading')) return;
+    tick(dt);
+  }, -3);
   return null;
 }
 
@@ -33,6 +41,7 @@ function TacticalContent({ origin, seed, droneId }: { origin: LatLon; seed: numb
   const terrain = useTacticalTerrain();
   const scenario = useGame((s) => s.scenario);
   const vision = useGame((s) => s.visionMode);
+  const round = useGame((s) => s.blitz?.id);
   const key = useGame(fireKey);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const allFires = useMemo(() => useGame.getState().fires, [key]);
@@ -46,7 +55,7 @@ function TacticalContent({ origin, seed, droneId }: { origin: LatLon; seed: numb
 
   const [civilians, setCivilians] = useState<Civilian[]>([]);
   useEffect(() => {
-    const n = scenario?.objectives.find((o) => o.civilians)?.civilians ?? 4;
+    const n = round ? BLITZ.survivors : scenario?.objectives.find((o) => o.civilians)?.civilians ?? 4;
     const first = fires[0];
     const cx = first?.x ?? 0, cz = first?.z ?? 0;
     let rnd = seed + 1;
@@ -60,7 +69,7 @@ function TacticalContent({ origin, seed, droneId }: { origin: LatLon; seed: numb
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scenario?.id, seed]);
+  }, [scenario?.id, seed, round]);
 
   if (!drone) return null;
   return (
@@ -80,7 +89,8 @@ function TacticalContent({ origin, seed, droneId }: { origin: LatLon; seed: numb
 export function TacticalScene() {
   const droneId = useGame((s) => s.tacticalDroneId);
   const origin = useGame((s) => s.drones.find((d) => d.id === s.tacticalDroneId)?.destination);
-  const seed = useMemo(() => (origin ? Math.abs(Math.round(origin.lat * 13 + origin.lon * 7)) % 1000 : 0), [origin]);
+  const seed = useMemo(() => (origin ? siteSeed(origin) : 0), [origin]);
+  const round = useGame((s) => s.blitz?.id);
 
   if (!origin || !droneId) return null;
   return (
@@ -89,7 +99,7 @@ export function TacticalScene() {
       <TacticalWorld key={`${origin.lat},${origin.lon}`} origin={origin} seed={seed}>
         <TacticalContent origin={origin} seed={seed} droneId={droneId} />
       </TacticalWorld>
-      <Simulation />
+      <Simulation round={round} />
     </Canvas>
   );
 }

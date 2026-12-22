@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useMemo } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Color, DataTexture, type IUniform, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, Scene, UnsignedByteType, Vector2, Vector3, Vector4 } from 'three';
 import { useGame, type VisionMode } from '@/store/gameStore';
@@ -205,6 +205,7 @@ export function WorldProvider({ seed, scenarioId, quality, fires, structures, vi
   const terrain = useTacticalTerrain();
   const windDeg = useGame((s) => s.windDirectionDeg);
   const windMph = useGame((s) => s.windMph);
+  const round = useGame((s) => s.blitz?.id);
   // Rebuilt only when the place, the terrain source or the graphics tier changes; structures settle onto the ground separately.
   const siteKey = structures.map((s) => s.id).join();
   const world = useMemo(
@@ -217,6 +218,14 @@ export function WorldProvider({ seed, scenarioId, quality, fires, structures, vi
     (window as unknown as { __world?: World }).__world = world;
     return () => (world.uniforms.uBurn.value as DataTexture).dispose();
   }, [world]);
+  // Another Blitz round over the same place: put the forest back instead of building the world again.
+  useLayoutEffect(() => {
+    if (!world.sim.version) return;
+    world.sim.reset();
+    world.salvos.clear();
+  }, [world, round]);
+  // On the clock, a fire that is out should look out: nothing left to waste a drop on.
+  world.sim.fade = round ? 2.5 : 0.55;
   return (
     <WorldContext.Provider value={world}>
       <WorldRuntime world={world} fires={fires} vision={vision} live={live} />

@@ -7,6 +7,7 @@ import { RIVER_HALF_WIDTH, riverDistance, WATER_LEVEL } from '@/lib/tactical/loc
 import { stepFlight, type FlightState } from '@/lib/sim/flight';
 import { Kind, predictImpact, releaseVelocity } from '@/lib/sim/particles';
 import type { DroneUnit } from '@/lib/engine/DroneUnit';
+import { BLITZ, FULL_LOAD } from '@/lib/engine/blitz';
 import { sameSortie, useGame, type VisionMode } from '@/store/gameStore';
 import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
 import { FlightAudio } from '@/lib/audio';
@@ -25,6 +26,7 @@ import type { Civilian } from './Civilians';
 const KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'shift', ' ', 'r', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 const CAMERAS = ['chase', 'cinema', 'nose'] as const;
 type CameraMode = (typeof CAMERAS)[number];
+const NO_KEYS: ReadonlySet<string> = new Set();
 /** Drone model units → metres. */
 const DRONE_SCALE = 4;
 const SCOOP_ALTITUDE = 17;
@@ -62,7 +64,8 @@ interface Emitter {
 /**
  * The piloted sortie. WASD flies, Q/E climbs, Shift boosts, Space drops, R lifts out a
  * survivor, C changes camera, V changes sensor. Swarm fleets fly their whole sortie:
- * wingmen hold formation and release with the lead.
+ * wingmen hold formation and release with the lead. In Drone Blitz the same aircraft flies
+ * against the clock: the stick is live between GO and the whistle.
  */
 export function DroneController({
   drone,
@@ -89,6 +92,7 @@ export function DroneController({
   const { camera, size } = useThree();
   const fleet = FLEETS[drone.country];
   const wingIds = useGame((s) => s.drones.filter((d) => d.id !== drone.id && sameSortie(d, drone)).map((d) => d.id).join());
+  const round = useGame((s) => s.blitz?.id);
   const wings = useMemo(() => (wingIds ? wingIds.split(',') : []), [wingIds]);
 
   const bodies = useRef<(Group | null)[]>([]);
@@ -98,20 +102,20 @@ export function DroneController({
   const rig = useMemo(
     () => ({
       cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0, side: 0,
-      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, hose: 0, spray: 0, ground: 0, waited: 0, hero: 0, out: null as Set<string> | null,
+      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, beat: 0, phase: '', emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, hose: 0, spray: 0, ground: 0, waited: 0, hero: 0, out: null as Set<string> | null,
     }),
-    // A new world means a new place: start the run-in again.
+    // A new world means a new place, and a new Blitz round a new try: start the run-in again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [world.seed],
+    [world.seed, round],
   );
 
   /** Truck-side refill for real-world maps, where there is no simulated river to scoop from. */
   const pad = useMemo(() => {
-    if (!terrain.real) return null;
+    if (!terrain.real || round) return null; // a Blitz tank refills itself
     const f = fires[0];
     return { x: (f?.x ?? 0) - world.windDir[0] * 700 + 120, z: (f?.z ?? 0) - world.windDir[1] * 700 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terrain.real, fires[0]?.x, fires[0]?.z, world]);
+  }, [terrain.real, fires[0]?.x, fires[0]?.z, world, round]);
 
   const aimUniforms = useMemo(() => ({ uAim: { value: 0 }, uReady: { value: 1 }, uTime: world.uniforms.uTime, uTint: { value: new Color('#5ef2ff') } }), [world]);
   const ring = useGroundRing(AIM, aimUniforms, false);
@@ -140,7 +144,9 @@ export function DroneController({
       if (k === 'c') mode.current = CAMERAS[(CAMERAS.indexOf(mode.current) + 1) % CAMERAS.length];
       if (k === 'escape' || k === 'tab') {
         e.preventDefault();
-        useGame.getState().exitTactical();
+        const s = useGame.getState();
+        if (!s.blitz) s.exitTactical();
+        else if (s.blitz.phase === 'live') s.togglePause();
       }
     };
     const held = keys.current;
@@ -197,20 +203,24 @@ export function DroneController({
     const dt = st.paused || holding ? 0 : Math.min(dtRaw, 0.05) * world.pace, time = clock.elapsedTime;
     const live = st.drones.find((d) => d.id === drone.id);
     const { sim, field, pool, wind } = world;
+    const { blitz } = st, flying = !blitz || blitz.phase === 'live', dropDown = blitz ? BLITZ.dropDown : undefined;
     const ground = (x: number, z: number) => (world.real ? field.at(x, z) : Math.max(field.at(x, z), WATER_LEVEL));
 
     // Run in on the biggest nearby front with the sun behind it: smoke and shafts of light ahead.
     if (!flight.current || !rig.started) {
       const f = sim.fronts[0] ?? { x: fires[0]?.x ?? 0, z: fires[0]?.z ?? 0, radius: 100 };
-      const sun = world.atmosphere.sunDir, a = Math.atan2(-sun.x, -sun.z) + 0.55, d = f.radius + 560;
+      const sun = world.atmosphere.sunDir, a = Math.atan2(-sun.x, -sun.z) + 0.55, d = f.radius + (blitz ? 340 : 560), up = blitz ? BLITZ.altitude : 118;
       const x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d, yaw = Math.atan2(f.x - x, f.z - z);
-      flight.current = { x, y: ground(x, z) + 118, z, vx: Math.sin(yaw) * 42, vy: 0, vz: Math.cos(yaw) * 42, yaw, pitch: 0, roll: 0, yawRate: 0 };
-      rig.wing = wings.map(() => new Vector3(x, ground(x, z) + 118, z));
+      // A streamed map gets its ground added below, once, when there is some: on a retry that is this very frame.
+      const base = world.real ? 0 : ground(x, z);
+      flight.current = { x, y: base + up, z, vx: Math.sin(yaw) * 42, vy: 0, vz: Math.cos(yaw) * 42, yaw, pitch: 0, roll: 0, yawRate: 0 };
+      rig.wing = wings.map(() => new Vector3(x, base + up, z));
       rig.started = true;
-      rig.cam.set(x - Math.sin(yaw) * 90, ground(x, z) + 165, z - Math.cos(yaw) * 90);
-      rig.look.set(f.x, ground(f.x, f.z) + 60, f.z);
+      rig.cam.set(x - Math.sin(yaw) * 90, base + up + 47, z - Math.cos(yaw) * 90);
+      rig.look.set(f.x, (world.real ? 0 : ground(f.x, f.z)) + 60, f.z);
     }
-    const s = flight.current, k = keys.current, spec = fleet.drone.tactical;
+    const s = flight.current, k = flying ? keys.current : NO_KEYS, spec = fleet.drone.tactical;
+    const topSpeed = spec.maxSpeed * (blitz ? BLITZ.speed : terrain.speedScale);
 
     // Fly
     pilot.poll();
@@ -227,7 +237,11 @@ export function DroneController({
     const held = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
     const push = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 0.6 : 0);
     const stick = pilot.throttle || touchStick.throttle;
-    if (dt > 0) stepFlight(s, { throttle: push || (stick < 0 ? stick * 0.6 : stick), turn: held || pilot.turn || touchStick.turn, climb: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0) || pilot.climb, boost: k.has('shift') || touchStick.boost }, { maxSpeed: spec.maxSpeed * terrain.speedScale, turnRate: spec.turnRate }, { groundY, windX: wind.x, windZ: wind.y, heat, load, time }, dt);
+    // Before GO the drone runs in by itself; after the whistle it pulls up and hovers.
+    const input = flying
+      ? { throttle: push || (stick < 0 ? stick * 0.6 : stick), turn: held || pilot.turn || touchStick.turn, climb: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0) || pilot.climb, boost: k.has('shift') || touchStick.boost }
+      : { throttle: blitz.phase === 'ready' ? 0.75 : 0, turn: 0, climb: 0, boost: false };
+    if (dt > 0) stepFlight(s, input, { maxSpeed: topSpeed, turnRate: spec.turnRate, agility: blitz ? BLITZ.agility : 1 }, { groundY, windX: wind.x, windZ: wind.y, heat, load, time }, dt);
     const limit = world.real ? 20000 : 2900;
     s.x = Math.max(-limit, Math.min(limit, s.x));
     s.z = Math.max(-limit, Math.min(limit, s.z));
@@ -262,7 +276,7 @@ export function DroneController({
     });
 
     // Where would a drop land right now, and what is burning there?
-    const hit = predictImpact(s, wind.x, wind.y, ground, path);
+    const hit = predictImpact(s, wind.x, wind.y, ground, path, dropDown);
     const window = (spec.dropRadius * 6 + 40) * (terrain.real ? 1.6 : 1);
     const inRing = sim.massNear(hit.x, hit.z, FOOTPRINT).mass, near = sim.massNear(hit.x, hit.z, window);
     const aim = Math.min(1, inRing / 6.5);
@@ -275,7 +289,8 @@ export function DroneController({
 
     // Release
     rig.dropCooldown -= dt;
-    if (k.has(' ') && rig.dropCooldown <= 0 && live && live.payloadLitres > 0) {
+    // A Blitz tank is always filling, so there it waits for a whole load instead of dribbling.
+    if (k.has(' ') && rig.dropCooldown <= 0 && live && live.payloadLitres > (blitz ? live.dropLitres * FULL_LOAD : 0)) {
       rig.dropCooldown = 0.6;
       const kind = fleet.drone.suppressant;
       const sortie = [drone.id, ...wings].map((id, from) => ({ d: st.drones.find((q) => q.id === id), from })).filter(({ d }) => d && d.payloadLitres > 0);
@@ -284,7 +299,7 @@ export function DroneController({
       const pull = { left: sortie.length, mw: 0, quality: 0, out: false };
       const debits = new Map<string, number>();
       for (const { d, from } of sortie) {
-        const litres = Math.min(d!.payloadLitres, Math.max(80, d!.payloadMax / 6));
+        const litres = Math.min(d!.payloadLitres, d!.dropLitres);
         debits.set(d!.id, litres);
         const salvo = world.releaseSalvo({
           count, litresEach: litres / count, kind,
@@ -302,6 +317,7 @@ export function DroneController({
               useTelemetry.getState().set({ streak });
             }
             if (--pull.left > 0) return;
+            if (blitz) useGame.getState().scoreDrop(pull.mw, useTelemetry.getState().streak);
             useTelemetry.getState().set({ lastDropKnockdownMW: pull.mw, lastDropQuality: pull.quality, lastDropOut: pull.out, lastDropAt: performance.now() });
             audio.current?.hit(pull.out ? 1 : pull.quality);
           },
@@ -319,7 +335,7 @@ export function DroneController({
     for (const e of rig.emitters) {
       const n = Math.min(e.left, Math.ceil((e.total / 0.42) * dt));
       const p = e.from === 0 ? rig.tmp.set(s.x, s.y - 4, s.z) : rig.tmp.copy(rig.wing[e.from - 1] ?? rig.cam).setY((rig.wing[e.from - 1]?.y ?? s.y) - 4);
-      const v = releaseVelocity(s);
+      const v = releaseVelocity(s, dropDown);
       for (let i = 0; i < n; i++) {
         const back = Math.random() * dt, j = () => (Math.random() - 0.5) * 2;
         const ok = pool.spawn(Kind.Drop, p.x - s.vx * back + j() * 1.6, p.y + j(), p.z - s.vz * back + j() * 1.6, v[0] + j() * (2 + Math.random() * 6), v[1] + j() * 6, v[2] + j() * (2 + Math.random() * 6), 0.35 + Math.random() ** 2 * 1.3, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], e.salvo);
@@ -369,16 +385,17 @@ export function DroneController({
       pool.spawn(Kind.Dust, x, ground(x, z) + 1, z, Math.cos(a) * sp + s.vx * 0.3, 1.5, Math.sin(a) * sp + s.vz * 0.3, 1.2 + Math.random() * 2, 0.5 + Math.random() * 0.6, 0.5, 0.42, 0.33, Math.random());
     }
 
-    // Survivors
+    // Survivors. A Blitz pilot has no time to hover: flying through the green smoke is the pick-up.
     let nearCiv = false;
-    if (agl < 30) {
+    if (flying && agl < (blitz ? BLITZ.rescueHeight : 30)) {
       for (const c of civilians) {
         if (c.rescued || Math.hypot(c.x - s.x, c.z - s.z) >= 40) continue;
-        nearCiv = true;
-        if (k.has('r')) {
+        nearCiv = !blitz;
+        if (blitz || k.has('r')) {
           rig.rescueHold += dt;
-          if (rig.rescueHold > 1.5) {
+          if (blitz || rig.rescueHold > 1.5) {
             rig.rescueHold = 0;
+            c.rescued = true; // at once: the next frame may come before the state does
             setCivilians((cs) => cs.map((x) => (x.id === c.id ? { ...x, rescued: true } : x)));
             st.rescueCivilian();
             audio.current?.rescued();
@@ -396,7 +413,8 @@ export function DroneController({
       audio.current?.fireOut();
       const f = sim.fronts.find((q) => q.id === id);
       if (!f || Math.hypot(f.x - s.x, f.z - s.z) > f.radius + 900) continue;
-      rig.hero = HERO;
+      // Slow motion would only cost a Blitz pilot time, so there it waits for the last fire.
+      if (!blitz || out.size === st.fires.length) rig.hero = HERO;
       for (let i = 0; i < 90; i++) {
         const a = Math.random() * 6.283, r = f.radius * Math.sqrt(Math.random()), x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
         pool.spawn(Kind.Steam, x, ground(x, z) + 3, z, wind.x * 0.4, 9 + Math.random() * 12, wind.y * 0.4, 12 + Math.random() * 14, 4 + Math.random() * 4, 0.86, 0.85, 0.83, Math.random());
@@ -404,9 +422,18 @@ export function DroneController({
     }
     rig.out = out;
 
-    updateCamera(camera as PerspectiveCamera, rig, s, { mode: rig.hero > 0.35 ? 'cinema' : mode.current, speed: speed / (spec.maxSpeed * terrain.speedScale), heat, time, dt: Math.min(dtRaw, 0.05), ground, real: terrain.real, front: sim.fronts.find((f) => f.id === near.id), impact: hit });
+    updateCamera(camera as PerspectiveCamera, rig, s, { mode: rig.hero > 0.35 || blitz?.phase === 'won' || blitz?.phase === 'lost' ? 'cinema' : mode.current, speed: speed / topSpeed, heat, time, dt: Math.min(dtRaw, 0.05), ground, back: terrain.real ? 60 : blitz ? 52 : 44, front: sim.fronts.find((f) => f.id === near.id), impact: hit });
     fx.scan.set(s.x, s.y, s.z);
-    if (beacon.el) placeBeacon(beacon.el, camera as PerspectiveCamera, size, s, sim.fronts, ground, rig.tmp, rig.hero > 0);
+    if (beacon.el) placeBeacon(beacon.el, camera as PerspectiveCamera, size, s, sim.fronts, ground, rig.tmp, rig.hero > 0 || !flying);
+
+    if (blitz) {
+      // Three pips and GO, a pip for each of the last ten seconds, and the whistle.
+      const { phase, clock: left } = blitz, beat = phase === 'ready' ? Math.ceil((left / BLITZ.countdown) * 3) : phase === 'live' && left < 10 ? Math.ceil(left) : 0;
+      if (beat && beat !== rig.beat) audio.current?.cue('pip');
+      else if (phase !== rig.phase && phase === 'live') audio.current?.cue('go');
+      else if (phase !== rig.phase && phase === 'lost') audio.current?.cue('over');
+      Object.assign(rig, { beat, phase });
+    }
 
     // HUD at 15 Hz: smooth to read, and React stays out of the frame loop.
     if (time < rig.nextHud) return;
@@ -488,8 +515,8 @@ function nearestRefill(world: World, s: FlightState, pad: { x: number; z: number
 
 interface CameraRig { cam: Vector3; look: Vector3; fwd: Vector3; tmp: Vector3; trauma: number; orbit: number; side: number }
 
-function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState, o: { mode: CameraMode; speed: number; heat: number; time: number; dt: number; ground: (x: number, z: number) => number; real: boolean; front?: { x: number; z: number }; impact: { x: number; y: number; z: number } }) {
-  const { fwd } = rig, back = o.real ? 60 : 44;
+function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState, o: { mode: CameraMode; speed: number; heat: number; time: number; dt: number; ground: (x: number, z: number) => number; back: number; front?: { x: number; z: number }; impact: { x: number; y: number; z: number } }) {
+  const { fwd } = rig, { back } = o;
   let stiff = 5.2, fov = 63 + Math.min(1.8, o.speed) * 7;
   if (o.mode !== 'cinema') {
     rig.side = s.yaw + Math.PI;

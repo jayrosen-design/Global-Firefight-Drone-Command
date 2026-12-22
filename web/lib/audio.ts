@@ -152,6 +152,11 @@ export class FlightAudio {
   rescued() {
     [523.3, 659.3, 784].forEach((f, i) => this.tone('triangle', f, f, 0.16, i * 0.1, 0.5));
   }
+  /** Drone Blitz's clock. */
+  cue(kind: 'pip' | 'go' | 'over') {
+    if (kind === 'over') [440, 349.2, 261.6].forEach((f, i) => this.tone('sawtooth', f, f * 0.97, 0.12, i * 0.16, 0.45));
+    else this.tone('square', kind === 'go' ? 1318.5 : 659.3, kind === 'go' ? 1318.5 : 659.3, 0.09, 0, kind === 'go' ? 0.5 : 0.12);
+  }
   fireOut() {
     [392, 523.3, 659.3, 784, 1046.5].forEach((f, i) => this.tone('triangle', f, f, 0.18, i * 0.09, 0.9));
   }

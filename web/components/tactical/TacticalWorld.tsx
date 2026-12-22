@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Intersection, Raycaster, Vector3 } from 'three';
 import type { TilesRenderer as TilesRendererImpl } from '3d-tiles-renderer/three';
 import { WorldTiles, type TilesStatus } from '@/components/tiles/WorldTiles';
@@ -70,9 +70,11 @@ export function TacticalWorld({
   const useReal = HAS_TACTICAL_TILES && status !== 'failed';
   const ready = !useReal || status === 'ready';
 
-  useEffect(() => {
+  // Before the next frame, so a Blitz countdown never starts on the last place's map.
+  useLayoutEffect(() => {
     if (status === 'ready' && tiles) tiles.group.updateMatrixWorld(true);
-    if (reportStatus) useTelemetry.getState().set({ mapStatus: HAS_TACTICAL_TILES ? status : 'off' });
+    // Loaded is not yet flyable: DroneController reports 'ready' once there is ground under the drone.
+    if (reportStatus) useTelemetry.getState().set({ mapStatus: HAS_TACTICAL_TILES ? (status === 'failed' ? status : 'loading') : 'off' });
   }, [status, tiles, reportStatus]);
 
   const terrain = useMemo<TacticalTerrain>(() => {

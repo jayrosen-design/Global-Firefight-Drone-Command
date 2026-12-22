@@ -7,6 +7,8 @@ export interface Fire {
   lat: number;
   lon: number;
   label?: string;
+  /** Drone Blitz: metres from the middle of the area, used instead of the real coordinates. */
+  local?: [number, number];
   /** Current fire radiative power (MW). Acts as the fire's "health". */
   frp: number;
   /** FRP at ignition, for progress bars. */
