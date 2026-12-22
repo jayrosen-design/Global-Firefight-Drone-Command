@@ -1,5 +1,7 @@
 /** Game controller support: proportional stick flying, buttons that press the matching keys, and rumble. */
 
+import { isTouch } from './device';
+
 /** Standard-mapping button → the key it stands for, so every control keeps a single handler. */
 const BUTTON_KEYS: Record<number, string> = { 0: ' ', 1: 'c', 2: 'r', 3: 'v', 5: 'n', 6: 'Shift', 7: ' ', 8: 'Escape', 9: 'p' };
 const DEAD = 0.14;
@@ -26,6 +28,7 @@ export class GamepadInput {
   }
 
   rumble(strength: number, ms: number) {
+    if (isTouch()) navigator.vibrate?.(ms * strength * 0.3);
     void connectedPad()?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength * 0.6 });
   }
 }

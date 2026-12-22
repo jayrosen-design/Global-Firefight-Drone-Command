@@ -20,8 +20,8 @@ export function Debrief() {
   const grade = score > 1e9 ? 'S' : score > 3e8 ? 'A' : score > 5e7 ? 'B' : score > 0 ? 'C' : 'D';
 
   return (
-    <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-black/75 p-6">
-      <div className="glass w-full max-w-4xl px-8 py-7">
+    <div className="pointer-events-auto debrief absolute inset-0 z-40 flex overflow-y-auto bg-black/75 p-6">
+      <div className="debrief__card glass m-auto w-full max-w-4xl px-8 py-7">
         {scenario && (
           <div className={`outcome outcome--${outcome?.result ?? 'ended'}`}>
             {outcome ? (outcome.result === 'victory' ? 'MISSION ACCOMPLISHED' : 'MISSION FAILED') : 'MISSION ENDED'}
@@ -68,7 +68,7 @@ export function Debrief() {
               })}
               {!scenario && <li className="objective">Free play — no scripted objectives.</li>}
             </ul>
-            <div className="mt-6 flex gap-2">
+            <div className="debrief__actions mt-6 flex gap-2">
               <button className="btn btn--primary" onClick={() => (scenario ? startScenario(scenario.id) : startFreePlay())}>{outcome?.result === 'defeat' ? 'TRY AGAIN' : 'REPLAY'}</button>
               <button className="btn" onClick={backToMenu}>CAMPAIGN SELECT</button>
             </div>

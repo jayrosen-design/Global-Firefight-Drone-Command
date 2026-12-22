@@ -11,6 +11,7 @@ import { applyDrop, BALANCE, createScenarioFires, fireFromHotspot, stepFire, typ
 import { createCarrier, stepCarrier, type CarrierVehicle } from '@/lib/engine/CarrierVehicle';
 import { batteryDrainPerSec, createDrone, droneRangeKm, nextSortie, progressRate, type DroneUnit } from '@/lib/engine/DroneUnit';
 import { emptyLedger, fmtUSD, totalSuppressionCost, type Ledger } from '@/lib/engine/economics';
+import { isCompact } from '@/lib/device';
 
 export type GameMode = 'menu' | 'rts' | 'tactical' | 'debrief';
 export type VisionMode = 'standard' | 'ir' | 'lidar';
@@ -261,7 +262,8 @@ export const useGame = create<GameState>((set, get) => ({
       fires: createScenarioFires(s),
       carriers: [carrier, ...forward],
       drones: [],
-      selection: { type: 'carrier', id: carrier.id },
+      // A phone starts on the open globe; the carrier's card would cover the fires it can reach.
+      selection: isCompact() ? null : { type: 'carrier', id: carrier.id },
       ledger: emptyLedger(),
       budgetUSD: s.budgetUSD,
       simTime: 0,
@@ -301,7 +303,7 @@ export const useGame = create<GameState>((set, get) => ({
       windMph: 15,
       windDirectionDeg: 270,
       log: [],
-      cameraRequest: { lat: 20, lon: -30, distance: 3.2, nonce: Date.now() },
+      cameraRequest: { lat: 20, lon: -30, distance: Math.min(5.2, 3.2 / Math.min(1, viewAspect())), nonce: Date.now() },
     });
     get().pushLog('Global free play. Six national carriers are staged at their home bases. Click any live hotspot to engage it.', 'info');
   },
@@ -651,6 +653,14 @@ function creditExtinguish(fire: Fire, ledger: Ledger, log: (text: string, kind?:
   log(`${fire.label ?? 'Fire'} extinguished. Property saved ${fmtUSD(fire.propertyRemainingUSD)}, ${Math.round(fire.populationRemaining).toLocaleString()} residents protected.`, 'success');
 }
 
+const viewAspect = () => window.innerWidth / window.innerHeight;
+
+/** The live feed a click on the globe brings up. On a phone it would take half the screen each time, so there it only follows along once one is open. */
+export function autoFeed(...args: Parameters<GameState['openFeed']>) {
+  const s = useGame.getState();
+  if (!isCompact() || s.feeds.length) s.openFeed(...args);
+}
+
 export const selectFleet = (c: CountryCode) => FLEETS[c];
 
 /**
@@ -663,11 +673,12 @@ function framing(s: Scenario): { lat: number; lon: number; distance: number } {
   const lats = pts.map((p) => p.lat), lons = pts.map((p) => p.lon);
   const lat = (Math.min(...lats) + Math.max(...lats)) / 2, lon = (Math.min(...lons) + Math.max(...lons)) / 2;
   const north = haversineKm({ lat, lon }, { lat: Math.max(...lats), lon }), east = haversineKm({ lat, lon }, { lat, lon: Math.max(...lons) });
-  // Kilometres from the middle of the view to its top edge (42° field of view); the free area is wider than it is tall.
-  const halfKm = Math.max(19, north / 0.3, east / 0.5);
+  // Kilometres from the middle of the view to its top edge (42° field of view), and how much of each half the panels leave free.
+  const compact = isCompact(), [freeY, freeX] = compact ? [0.55, 0.72 * viewAspect()] : [0.3, 0.5];
+  const halfKm = Math.max(19, north / freeY, east / freeX);
   const altitude = Math.min(0.6, halfKm / 6371 / Math.tan((21 * Math.PI) / 180));
-  // Aim a little south, so the action sits above the bottom panels.
-  return { lat: lat - (halfKm * 0.16) / 111.2, lon, distance: 1 + altitude };
+  // Aim a little south, so the action sits above the bottom panels; on a phone the hint is at the top, so aim north.
+  return { lat: lat - (halfKm * (compact ? -0.1 : 0.16)) / 111.2, lon, distance: 1 + altitude };
 }
 
 /** Human label for a feed: the fire it was opened on, a nearby named fire / EONET event / campaign, else coordinates. */

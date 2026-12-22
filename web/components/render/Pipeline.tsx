@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Color, DepthTexture, HalfFloatType, LinearFilter, NearestFilter, type PerspectiveCamera, type Scene, UnsignedIntType, Vector2, Vector3, Vector4, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { COMPOSITE, FINAL, RAYS, SMOOTH } from '@/lib/render/pipelineShaders';
 import { Bloom, hdrTarget, Pass } from '@/lib/render/passes';
-import { useQuality, type Quality } from '@/lib/render/quality';
+import { phoneSharpness, useQuality, type Quality } from '@/lib/render/quality';
 import { MAX_FRONTS, useWorld, type World } from '@/components/world/World';
 import type { volumeUniforms } from '@/components/world/Smoke';
 
@@ -72,7 +72,7 @@ class Renderer {
   }
 
   render(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, cssW: number, cssH: number, scale: number) {
-    const ratio = Math.min(gl.getPixelRatio(), this.q.dpr) * scale;
+    const ratio = Math.min(gl.getPixelRatio(), this.q.dpr * phoneSharpness(cssW, cssH)) * scale;
     // Even sizes keep the bloom chain aligned.
     this.resize(Math.max(64, Math.round((cssW * ratio) / 4) * 4), Math.max(64, Math.round((cssH * ratio) / 4) * 4));
     const { world, volume, size } = this;

@@ -134,7 +134,7 @@ export function MissionBriefing({ scenario, onBack, onBegin }: { scenario: Scena
             ◀ BACK
           </button>
           <button className="cta" onClick={onBegin} autoFocus>
-            BEGIN MISSION ▶<span className="cta__hint">ENTER</span>
+            BEGIN MISSION ▶<span className="cta__hint touch:hidden">ENTER</span>
           </button>
         </div>
       </section>

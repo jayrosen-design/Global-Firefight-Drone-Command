@@ -37,6 +37,9 @@ export const QUALITY: Record<Tier, Quality> = {
 /** Live feed windows: small canvases, so resolution is cheap but geometry is not. */
 export const FEED_QUALITY: Quality = { ...QUALITY.low, dpr: 1, smokeScale: 0.5, smokeSteps: 22, trees: 5000, particles: 900 };
 
+/** A phone's picture has a quarter of a laptop's pixels and is held closer, so the same tier can afford to draw it sharper. */
+export const phoneSharpness = (width: number, height: number) => (Math.min(width, height) < 520 ? 1.6 : 1);
+
 const KEY = 'gf-graphics';
 
 /** First guess from the GPU name; the governor corrects it within seconds. */

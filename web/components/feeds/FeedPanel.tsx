@@ -91,10 +91,25 @@ function FeedWindow({ feed, slot }: { feed: LiveFeed; slot: number }) {
 }
 
 /** Right-hand column of up to MAX_FEEDS live windows. The globe stays the primary, always-live view. */
-export function FeedPanel() {
+export function FeedPanel({ compact }: { compact: boolean }) {
   const feeds = useGame((s) => s.feeds);
+  const activeId = useGame((s) => s.activeFeedId);
   const closeAll = useGame((s) => s.closeAllFeeds);
   if (!feeds.length) return null;
+  if (compact) {
+    // One at a time on a phone: the room is for one picture, and so is the graphics memory.
+    const shown = feeds.find((f) => f.id === activeId) ?? feeds[feeds.length - 1];
+    return (
+      <aside className="feeds">
+        {feeds.length > 1 && (
+          <div className="feeds__tabs" role="group" aria-label="Live feeds">
+            {feeds.map((f, i) => <button key={f.id} className={f === shown ? 'is-on' : ''} onClick={() => useGame.setState({ activeFeedId: f.id })}>FEED {i + 1}</button>)}
+          </div>
+        )}
+        <div className="feeds__list"><FeedWindow key={shown.id} feed={shown} slot={feeds.indexOf(shown) + 1} /></div>
+      </aside>
+    );
+  }
   return (
     <aside className="feeds" data-count={feeds.length}>
       <div className="feeds__bar">

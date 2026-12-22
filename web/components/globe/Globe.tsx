@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react';
 import { BackSide, CustomBlending, type DirectionalLight, OneFactor, OneMinusSrcAlphaFactor, Ray, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { EARTH_RADIUS_KM, GLOBE_RADIUS, vector3ToLatLon, WGS84_A, WGS84_B } from '@/lib/geo/wgs84';
-import { useGame } from '@/store/gameStore';
+import { autoFeed, useGame } from '@/store/gameStore';
 import { TileBasemap } from './TileBasemap';
 import { isDrag } from '@/lib/geo/clicks';
 import { haversineKm } from '@/lib/geo/wgs84';
@@ -120,7 +120,7 @@ export function Globe({ tilesActive = false }: { tilesActive?: boolean }) {
     if (near) return clickFire(near.id);
     if (st.selection) st.select(null);
     // Any other click on the globe opens a live feed of that point.
-    st.openFeed(ll);
+    autoFeed(ll);
   };
 
   return (

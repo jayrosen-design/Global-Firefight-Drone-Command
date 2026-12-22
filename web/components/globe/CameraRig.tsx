@@ -42,7 +42,8 @@ export function CameraRig() {
         cam.near = near;
         cam.updateProjectionMatrix();
       }
-      c.rotateSpeed = Math.max(0.08, Math.min(0.8, (d - 1) * 0.45));
+      // Up close the ground keeps pace with the finger or mouse (0.12 is one to one); from orbit a swipe spins the globe.
+      c.rotateSpeed = Math.min(0.8, (d - 1) * (0.15 + 0.3 * Math.min(1, d - 1)));
       c.update();
     }
   });

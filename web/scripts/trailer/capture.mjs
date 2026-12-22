@@ -27,10 +27,10 @@ const STYLE = `
   #tr-card .t3 { font: 500 18px/1.6 'JetBrains Mono', monospace; color: rgba(255,255,255,0.88); margin-top: 32px; text-shadow: 0 1px 4px #000; }`;
 
 class Rig {
-  static async open({ w = 1280, h = 720, dpr = 1, tier = 'high' } = {}) {
+  static async open({ w = 1280, h = 720, dpr = 1, tier = 'high', phone = false } = {}) {
     const r = new Rig();
     r.browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
-    r.page = await r.browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+    r.page = await r.browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: phone, hasTouch: phone });
     r.errors = [];
     r.held = new Set();
     r.heading = 0;
@@ -243,7 +243,9 @@ const SHOTS = {
   },
 };
 
-/** Stills at twice the pixel density: [setup, frames to draw before the shutter, tier]. */
+const UPRIGHT = { w: 390, h: 844, phone: true }, SIDEWAYS = { w: 844, h: 390, phone: true };
+
+/** Stills at twice the pixel density: [setup, frames to draw before the shutter, screen if not the desktop one]. */
 const STILLS = {
   '01-campaign-menu': [async (r) => { await r.page.waitForTimeout(3500); await r.run(() => window.__startManual()); }, 3],
   '02-global-rts-freeplay': [async (r) => { await r.run(() => window.__game.getState().startFreePlay()); await globe(r, 18, 12, 2.5); await r.page.waitForTimeout(5000); await r.run(() => window.__startManual()); }, 3],
@@ -256,6 +258,15 @@ const STILLS = {
   '09-split-view-feeds': [(r) => split(r, 'blacksummer'), 6],
   '10-night-swarm': [async (r) => { await r.tactical('chongqing'); await r.until((t) => t.near < 300, { drop: false, alt: 100 }); }, 5],
   '11-river-scoop': [async (r) => { await SHOTS.scoop.setup(r); for (let i = 0; i < 300 && !(await r.state()).scooping; i++) { await SHOTS.scoop.frame(r); await r.skip(1, 1000 / FPS); } await r.skip(14, 1000 / FPS); }, 5],
+  '12-phone-globe': [async (r) => {
+    await r.run(() => window.__game.getState().startScenario('paradise'));
+    await r.page.waitForTimeout(4500);
+    await r.run(() => { const G = window.__game, f = G.getState().fires[0]; G.getState().dispatchTo(f.id); G.getState().select({ type: 'fire', id: f.id }); });
+    await r.page.waitForTimeout(2500);
+    await r.run(() => window.__startManual());
+  }, 3, UPRIGHT],
+  '13-phone-drone': [async (r) => { await r.tactical('paradise'); await r.until((t) => t.near < 330, { drop: false, alt: 95 }); }, 5, UPRIGHT],
+  '14-phone-drone-sideways': [async (r) => { await r.tactical('blacksummer'); await r.until((t) => t.drops > 0, { alt: 95 }); await r.skip(26, 1000 / FPS); }, 4, SIDEWAYS],
 };
 
 async function record(id) {
@@ -281,9 +292,9 @@ async function record(id) {
 }
 
 async function still(id) {
-  const [setup, frames, tier] = STILLS[id], dir = path.join(HERE, 'frames', 'stills');
+  const [setup, frames, screen] = STILLS[id], dir = path.join(HERE, 'frames', 'stills');
   fs.mkdirSync(dir, { recursive: true });
-  const r = await Rig.open({ w: 1600, h: 900, dpr: 2, tier });
+  const r = await Rig.open({ w: 1600, h: 900, dpr: 2, ...screen });
   await setup(r);
   await r.release();
   await r.step(frames);

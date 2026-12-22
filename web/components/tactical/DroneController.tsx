@@ -11,6 +11,7 @@ import { sameSortie, useGame, type VisionMode } from '@/store/gameStore';
 import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
 import { FlightAudio } from '@/lib/audio';
 import { GamepadInput } from '@/lib/gamepad';
+import { touchStick } from '@/lib/touchStick';
 import { DroneModel } from '@/components/models/DroneModel';
 import { CarrierModel } from '@/components/models/CarrierModel';
 import { ModelKit, vehicleMaterial } from '@/lib/render/modelKit';
@@ -162,7 +163,17 @@ export function DroneController({
     const ctx = new AudioContext();
     void ctx.resume(); // the click or key that opened this view counts as the required gesture
     audio.current = new FlightAudio(ctx);
+    // A phone that is locked or switches apps stops drawing, which would leave the rotors droning on.
+    const quiet = () => void (document.hidden ? ctx.suspend() : ctx.resume());
+    document.addEventListener('visibilitychange', quiet);
+    // Safari only starts sound during a tap or key press, and this runs a moment after the one that opened the view.
+    const wake = () => void (ctx.state !== 'running' && ctx.resume());
+    window.addEventListener('pointerup', wake);
+    window.addEventListener('keydown', wake);
     return () => {
+      document.removeEventListener('visibilitychange', quiet);
+      window.removeEventListener('pointerup', wake);
+      window.removeEventListener('keydown', wake);
       audio.current = null;
       void ctx.close();
     };
@@ -215,7 +226,8 @@ export function DroneController({
     const heat = world.columnHeat(s.x, s.z, s.y - groundY);
     const held = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
     const push = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 0.6 : 0);
-    if (dt > 0) stepFlight(s, { throttle: push || (pilot.throttle < 0 ? pilot.throttle * 0.6 : pilot.throttle), turn: held || pilot.turn, climb: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0) || pilot.climb, boost: k.has('shift') }, { maxSpeed: spec.maxSpeed * terrain.speedScale, turnRate: spec.turnRate }, { groundY, windX: wind.x, windZ: wind.y, heat, load, time }, dt);
+    const stick = pilot.throttle || touchStick.throttle;
+    if (dt > 0) stepFlight(s, { throttle: push || (stick < 0 ? stick * 0.6 : stick), turn: held || pilot.turn || touchStick.turn, climb: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0) || pilot.climb, boost: k.has('shift') || touchStick.boost }, { maxSpeed: spec.maxSpeed * terrain.speedScale, turnRate: spec.turnRate }, { groundY, windX: wind.x, windZ: wind.y, heat, load, time }, dt);
     const limit = world.real ? 20000 : 2900;
     s.x = Math.max(-limit, Math.min(limit, s.x));
     s.z = Math.max(-limit, Math.min(limit, s.z));
@@ -506,6 +518,8 @@ function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState,
     fov = 74;
     stiff = 40;
   }
+  // Held upright a phone sees a third of the width; open the lens so the front still fits.
+  if (camera.aspect < 0.72) fov = Math.min(84, (Math.atan((Math.tan((fov * Math.PI) / 360) * 0.72) / camera.aspect) * 360) / Math.PI);
   // Move with the drone, then ease the offset: no rubber-banding at speed, at any frame rate.
   rig.cam.x += s.vx * o.dt;
   rig.cam.y += s.vy * o.dt;

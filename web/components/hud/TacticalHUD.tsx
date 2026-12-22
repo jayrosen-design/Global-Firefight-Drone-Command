@@ -7,8 +7,11 @@ import { finalScore, fmtUSD, totalSuppressionCost } from '@/lib/engine/economics
 import { TIERS, useQuality } from '@/lib/render/quality';
 import { saveSound } from '@/lib/audio';
 import { connectedPad } from '@/lib/gamepad';
+import { useCompact, useTouch } from '@/lib/device';
 import { Flag } from './Flag';
 import { Toasts } from './Toasts';
+import { FullscreenButton, Sheet } from './Sheet';
+import { TouchControls } from './TouchControls';
 import { MAP_ROUTE, MAP_ROUTE_LABEL } from '@/lib/config/tiles';
 
 const MODES: { id: VisionMode; label: string }[] = [
@@ -33,6 +36,10 @@ export function TacticalHUD() {
   const { fires, drones, ledger, budgetUSD, scenario, setVisionMode, exitTactical, endMission, togglePause } = useGame.getState();
   const [help, setHelp] = useState(true);
   const [hop, setHop] = useState<string | null>(null);
+  const compact = useCompact(), touch = useTouch();
+  /** Thumbs need the lower corners, so the readouts move into a strip along the top and the rest into a menu. */
+  const slim = compact || touch;
+  const [menu, setMenu] = useState(false);
   useEffect(() => {
     // Controls show on the way in, then get out of the picture; H brings them back.
     const hide = window.setTimeout(() => setHelp(false), 14000);
@@ -61,15 +68,27 @@ export function TacticalHUD() {
   const cls = vision === 'ir' ? 'thud thud--ir' : vision === 'lidar' ? 'thud thud--lidar' : 'thud';
   const refill = MAP_ROUTE.kind.startsWith('google') && t.mapStatus === 'ready' ? 'hover over your carrier' : 'skim the river';
 
+  const missionLine = `${scenario ? `${scenario.title} · ${scenario.year}` : 'FREE PLAY'} · ${t.civiliansRemaining} survivor${t.civiliansRemaining === 1 ? '' : 's'} to find`;
+  const openMenu = () => {
+    if (!paused) togglePause();
+    setMenu(true);
+  };
+  const closeMenu = () => {
+    setMenu(false);
+    if (useGame.getState().paused) togglePause();
+  };
+
   return (
-    <div className={`${cls} pointer-events-none absolute inset-0 z-30`}>
+    <div className={`${cls} ${slim ? 'thud--slim' : ''} pointer-events-none absolute inset-0 z-30`}>
       <div className="thud__tint" />
 
       <header className="fhud__top">
-        <div className="fhud__unit">
-          <Flag code={drone.country} h={13} /> <b>{drone.callSign}</b>
-          <span>{fleet.drone.model}{drone.swarmSize > 1 ? ` · sortie of ${drone.swarmSize}` : ''}</span>
-        </div>
+        {!slim && (
+          <div className="fhud__unit">
+            <Flag code={drone.country} h={13} /> <b>{drone.callSign}</b>
+            <span>{fleet.drone.model}{drone.swarmSize > 1 ? ` · sortie of ${drone.swarmSize}` : ''}</span>
+          </div>
+        )}
         {target && (
           <div className="fhud__boss" aria-label="Target fire">
             <div className="fhud__boss-row">
@@ -79,11 +98,16 @@ export function TacticalHUD() {
             <div className="fhud__bar"><i style={{ width: `${Math.min(100, (target.frp / target.initialFrp) * 100)}%` }} /></div>
           </div>
         )}
-        <div className="fhud__money">
+        {slim ? (
+          <div className="fhud__buttons pointer-events-auto">
+            <button className="round" onClick={() => setVisionMode(MODES[(MODES.findIndex((m) => m.id === vision) + 1) % MODES.length].id)} aria-label="Change sensor">{vision === 'ir' ? 'IR' : MODES.find((m) => m.id === vision)!.label}</button>
+            <button className="round" onClick={openMenu} aria-label="Pause and menu">❚❚</button>
+          </div>
+        ) : <div className="fhud__money">
           <span>SCORE <b className={score >= 0 ? 'is-good' : 'is-bad'}>{fmtUSD(score)}</b></span>
           <span>BUDGET <b>{fmtUSD(left)}</b></span>
           <span>{fires.filter((f) => f.extinguished).length}/{fires.length} OUT</span>
-        </div>
+        </div>}
       </header>
 
       {t.lastDropAt > 0 && <HitReadout key={t.lastDropAt} mw={t.lastDropKnockdownMW} quality={t.lastDropQuality} out={t.lastDropOut} streak={t.streak} />}
@@ -91,27 +115,27 @@ export function TacticalHUD() {
       <div ref={(el) => { beacon.el = el; }} className="fhud__beacon" aria-hidden><i /><span /></div>
 
       <div className="fhud__prompt" role="status">
-        {t.nearCivilian ? <span className="thud__alert">SURVIVOR BELOW — HOLD <kbd>R</kbd> TO EXTRACT</span>
-          : next ? <button className="fhud__next" onClick={() => goToNext(setHop)}><kbd>N</kbd> NEXT FIRE{next.fire.label ? ` — ${next.fire.label}` : ''} · {next.km.toFixed(0)} km{next.battery <= 0 ? ' · OUT OF RANGE' : ''}</button>
+        {t.nearCivilian ? <span className="thud__alert">SURVIVOR BELOW — HOLD {touch ? 'LIFT' : <><kbd>R</kbd> TO EXTRACT</>}</span>
+          : next ? <button className="fhud__next" onClick={() => goToNext(setHop)}>{!touch && <><kbd>N</kbd> </>}NEXT FIRE{next.fire.label ? ` — ${next.fire.label}` : ''} · {next.km.toFixed(0)} km{next.battery <= 0 ? ' · OUT OF RANGE' : ''}</button>
           : done ? <span className="fhud__drop">EVERY FIRE IS OUT</span>
           : t.scooping ? <span>FILLING TANK <b>{pct}%</b></span>
           : drone.battery < 5 ? <span className="thud__alert">BATTERY {Math.ceil(drone.battery)}% — FLIES ITSELF HOME AT ZERO</span>
-          : empty && t.overWater ? <span className="thud__alert">OVER WATER — HOLD <kbd>Q</kbd> TO GO LOWER</span>
+          : empty && t.overWater ? <span className="thud__alert">OVER WATER — HOLD {touch ? '▼' : <kbd>Q</kbd>} TO GO LOWER</span>
           : empty ? <span className="thud__alert"><i className="fhud__arrow" style={{ transform: `rotate(${t.waterBearing}deg)` }}>▲</i> TANK EMPTY — {refill.toUpperCase()} · {fmtDist(t.waterDistance)}</span>
-          : t.aim > 0.35 ? <span className="fhud__drop">ON TARGET — <kbd>SPACE</kbd> TO DROP</span>
-          : ledger.drops === 0 ? <span>Put the ring on the flames, then press <kbd>SPACE</kbd></span>
+          : t.aim > 0.35 ? <span className="fhud__drop">ON TARGET — {touch ? 'DROP NOW' : <><kbd>SPACE</kbd> TO DROP</>}</span>
+          : ledger.drops === 0 ? <span>Put the ring on the flames, then {touch ? 'tap DROP' : <>press <kbd>SPACE</kbd></>}</span>
           : null}
       </div>
 
       <section className="fhud__left">
-        <Radar />
+        <Radar size={slim ? 92 : RADAR} />
         <div className="fhud__refill"><i className="fhud__arrow" style={{ transform: `rotate(${t.waterBearing}deg)` }}>▲</i> REFILL {fmtDist(t.waterDistance)}</div>
       </section>
 
       <section className="fhud__gauges">
         <Read k="ALT" v={t.altitude.toFixed(0)} u="m" warn={t.altitude < 12 && !t.scooping} />
         <Read k="SPEED" v={t.airspeed.toFixed(0)} u="km/h" />
-        <Read k="HDG" v={t.heading.toFixed(0).padStart(3, '0')} u="°" />
+        {!slim && <Read k="HDG" v={t.heading.toFixed(0).padStart(3, '0')} u="°" />}
         <div className="fhud__tank">
           <div className="fhud__k">{fleet.drone.suppressant.toUpperCase()} <span>{Math.round(drone.payloadLitres)} L</span></div>
           <div className="fhud__pips">
@@ -121,10 +145,10 @@ export function TacticalHUD() {
         <Read k="BATTERY" v={drone.battery.toFixed(0)} u="%" warn={drone.battery < 20} />
       </section>
 
-      <section className="fhud__right pointer-events-auto">
-        <div className="fhud__seg" role="group" aria-label="Sensor">
-          {MODES.map((m) => <button key={m.id} className={vision === m.id ? 'is-on' : ''} onClick={() => setVisionMode(m.id)}>{m.label}</button>)}
-        </div>
+      {touch && <TouchControls armed={!empty} onTarget={t.aim > 0.35} survivor={t.nearCivilian} hint={help} />}
+
+      {!slim && <section className="fhud__right pointer-events-auto">
+        <Sensors />
         <Graphics />
         <div className="fhud__seg">
           <button onClick={togglePause}>{paused ? 'RESUME' : 'PAUSE'}</button>
@@ -132,9 +156,28 @@ export function TacticalHUD() {
           <button onClick={exitTactical}>GLOBE · ESC</button>
           <button className="is-warn" onClick={endMission}>END</button>
         </div>
-      </section>
+      </section>}
+      {menu && (
+        <Sheet title="PAUSED" onClose={closeMenu}>
+          <p className="chud__note">{missionLine}</p>
+          <div className="chud__money">
+            <span>NET SCORE <b className={score >= 0 ? '' : 'is-bad'}>{fmtUSD(score)}</b></span>
+            <span>BUDGET LEFT <b>{fmtUSD(left)}</b></span>
+          </div>
+          <Sensors />
+          <Graphics />
+          <div className="sheet__actions">
+            <button className="btn btn--primary" onClick={closeMenu}>RESUME</button>
+            <button className="btn" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }))}>CHANGE CAMERA</button>
+            <button className="btn" onClick={toggleSound} aria-pressed={t.sound}>SOUND {t.sound ? 'ON' : 'OFF'}</button>
+            <FullscreenButton />
+            <button className="btn" onClick={() => { closeMenu(); exitTactical(); }}>BACK TO GLOBE</button>
+            <button className="btn btn--danger" onClick={endMission}>END MISSION</button>
+          </div>
+        </Sheet>
+      )}
 
-      {help && (
+      {help && !slim && (
         <aside className="fhud__help glass">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly</div>
           <div><kbd>Q</kbd><kbd>E</kbd> down / up</div>
@@ -149,12 +192,12 @@ export function TacticalHUD() {
         </aside>
       )}
       <Toasts />
-      {paused && <div className="fhud__paused">PAUSED</div>}
+      {paused && !menu && <div className="fhud__paused">PAUSED</div>}
       <div className={`fhud__veil ${hop || t.mapStatus === 'loading' ? 'is-on' : ''}`} aria-hidden />
       {hop && <div className="fhud__hop">EN ROUTE<b>{hop}</b></div>}
       {t.mapStatus === 'loading' && <div className="thud__mapstatus">◌ STREAMING {MAP_ROUTE_LABEL[MAP_ROUTE.kind]}…</div>}
       {t.mapStatus === 'failed' && <div className="thud__mapstatus thud__mapstatus--warn">⚠ MAP UNAVAILABLE — PROCEDURAL TERRAIN</div>}
-      <div className="fhud__mission">{scenario ? `${scenario.title} · ${scenario.year}` : 'FREE PLAY'} · {t.civiliansRemaining} survivor{t.civiliansRemaining === 1 ? '' : 's'} to find</div>
+      {!slim && <div className="fhud__mission">{missionLine}</div>}
     </div>
   );
 }
@@ -190,7 +233,7 @@ function HitReadout({ mw, quality, out, streak }: { mw: number; quality: number;
 }
 
 /** Nose-up map painted straight from the fire simulation, 8 times a second. */
-function Radar() {
+function Radar({ size }: { size: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -199,7 +242,17 @@ function Radar() {
     }, 125);
     return () => window.clearInterval(id);
   }, []);
-  return <canvas ref={ref} className="fhud__radar" width={RADAR * 2} height={RADAR * 2} style={{ width: RADAR, height: RADAR }} aria-label="Radar: fire front, river, survivors" />;
+  return <canvas ref={ref} className="fhud__radar" width={RADAR * 2} height={RADAR * 2} style={{ width: size, height: size }} aria-label="Radar: fire front, river, survivors" />;
+}
+
+function Sensors() {
+  const vision = useGame((s) => s.visionMode);
+  const { setVisionMode } = useGame.getState();
+  return (
+    <div className="fhud__seg" role="group" aria-label="Sensor">
+      {MODES.map((m) => <button key={m.id} className={vision === m.id ? 'is-on' : ''} onClick={() => setVisionMode(m.id)}>{m.label}</button>)}
+    </div>
+  );
 }
 
 function Graphics() {

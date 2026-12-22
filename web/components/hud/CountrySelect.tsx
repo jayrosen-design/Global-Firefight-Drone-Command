@@ -74,7 +74,7 @@ export function CountrySelect() {
           <li className={briefing ? 'steps__now' : ''}><span>3</span> BRIEFING</li>
           <li><span>▶</span> DEPLOY</li>
         </ol>
-        <div className="text-right text-[11px] text-white/60">
+        <div className="compact:hidden text-right text-[11px] text-white/60">
           <div>FEED <span className="text-cyan-glow">{feedStatus.toUpperCase()}</span>{feed ? ` · ${feed.hotspots.length.toLocaleString()} hotspots · ${feed.events.length} named events` : ''}</div>
           <div className="text-white/40">← → switch nation · 1–6 jump · ENTER briefing</div>
         </div>
@@ -138,7 +138,7 @@ export function CountrySelect() {
               <div className="cs__lineup-head">
                 <div className="panel__title">COMMAND CREW · {f.agency}</div>
                 <div className="cs__lineup-focus">
-                  {focused ? (<><b>{focused.name}</b> · {focused.role} · <span className="cs__crew-cs">{focused.callSign}</span></>) : <span className="text-white/40">Hover a crew member</span>}
+                  {focused ? (<><b>{focused.name}</b> · {focused.role} · <span className="cs__crew-cs">{focused.callSign}</span></>) : <span className="text-white/40">Pick a crew member</span>}
                 </div>
               </div>
               <div className="cs__lineup" onMouseLeave={() => setCrewFocus(null)}>
@@ -179,7 +179,7 @@ export function CountrySelect() {
           <div className="cs__deploy-head">
             <span className="step-pill">STEP 2 / 3</span>
             <span className="cs__deploy-title">CHOOSE A {f.country.toUpperCase()} CAMPAIGN</span>
-            <span className="cs__deploy-sub">or pick another nation on the left</span>
+            <span className="cs__deploy-sub">or pick another nation</span>
           </div>
           <div className="cs__deploy-row">
             {campaigns.map((s) => (

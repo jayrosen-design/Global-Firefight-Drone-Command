@@ -132,7 +132,7 @@ export function WorldTiles({ mode, origin, errorTarget, onTiles, onStatus, onMod
       <TilesPlugin plugin={GLTFExtensionsPlugin} args={pluginArgs.gltf} />
       <TilesPlugin plugin={TileCompressionPlugin} args={pluginArgs.compression} />
       {reorientArgs && <TilesPlugin plugin={ReorientationPlugin} args={reorientArgs} />}
-      <TilesAttributionOverlay style={ATTRIBUTION_STYLE} />
+      <TilesAttributionOverlay className="map-credit" style={ATTRIBUTION_STYLE} />
       {children}
     </TilesRenderer>
   );
@@ -150,14 +150,15 @@ export function WorldTiles({ mode, origin, errorTarget, onTiles, onStatus, onMod
 
 const ATTRIBUTION_STYLE: React.CSSProperties = {
   position: 'absolute',
-  left: 12,
-  bottom: 176,
-  fontSize: 10,
+  // The library sets these inline, so phones move the credit line through the variables.
+  left: 'var(--credit-x, 12px)',
+  bottom: 'var(--credit-y, 176px)',
+  fontSize: 'var(--credit-size, 10px)',
   color: 'rgba(255,255,255,0.75)',
   background: 'rgba(4,10,16,0.6)',
-  padding: '3px 6px',
+  padding: 'var(--credit-pad, 3px 6px)',
   borderRadius: 3,
   pointerEvents: 'none',
-  zIndex: 25,
-  maxWidth: 420,
+  zIndex: 'var(--credit-z, 25)',
+  maxWidth: 'var(--credit-w, 420px)',
 };

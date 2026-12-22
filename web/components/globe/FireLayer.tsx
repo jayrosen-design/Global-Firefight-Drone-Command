@@ -5,7 +5,7 @@ import { AdditiveBlending, Color, InstancedBufferAttribute, InstancedMesh, Matri
 import type { ThreeEvent } from '@react-three/fiber';
 import { frpToIntensity, hotspotToVector3 } from '@/lib/data/nasa-firms';
 import type { FirmsHotspot } from '@/lib/data/types';
-import { useGame } from '@/store/gameStore';
+import { autoFeed, useGame } from '@/store/gameStore';
 import { isDrag } from '@/lib/geo/clicks';
 
 /**
@@ -115,7 +115,7 @@ export function FireLayer({ hotspots }: { hotspots: FirmsHotspot[] }) {
     const fire = st.engageHotspot(hotspots[e.instanceId]);
     const sent = st.dispatchTo(fire.id);
     if (!sent || st.selection?.type !== 'carrier') st.select({ type: 'fire', id: fire.id });
-    st.openFeed({ lat: fire.lat, lon: fire.lon }, { fireId: fire.id });
+    autoFeed({ lat: fire.lat, lon: fire.lon }, { fireId: fire.id });
   };
   const onOver = (e: ThreeEvent<PointerEvent>) => {
     if (e.instanceId === undefined) return;

@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { HalfFloatType, LinearFilter, type PerspectiveCamera, WebGLRenderTarget } from 'three';
 import { Bloom, Pass } from '@/lib/render/passes';
 import { GLOBE_FINAL } from '@/lib/render/pipelineShaders';
-import { QUALITY, useQuality } from '@/lib/render/quality';
+import { phoneSharpness, QUALITY, useQuality } from '@/lib/render/quality';
 
 /** HDR bloom for the globe, so fires and flight arcs glow. */
 export function GlobePipeline() {
@@ -24,7 +24,7 @@ export function GlobePipeline() {
     [p],
   );
   useFrame(({ clock }) => {
-    const ratio = Math.min(gl.getPixelRatio(), p.dpr), w = Math.max(16, Math.round(size.width * ratio)), h = Math.max(16, Math.round(size.height * ratio));
+    const ratio = Math.min(gl.getPixelRatio(), p.dpr * phoneSharpness(size.width, size.height)), w = Math.max(16, Math.round(size.width * ratio)), h = Math.max(16, Math.round(size.height * ratio));
     if (p.target.width !== w || p.target.height !== h) {
       p.target.setSize(w, h);
       p.bloom.resize(w, h);

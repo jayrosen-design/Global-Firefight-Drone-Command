@@ -1,9 +1,11 @@
 import type { Config } from 'tailwindcss';
+import { SCREENS } from './lib/breakpoints';
 
 const config: Config = {
   content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      screens: { compact: { raw: SCREENS.compact }, touch: { raw: SCREENS.touch } },
       colors: {
         ember: '#ff5a1f',
         cyan: { glow: '#5ef2ff' },

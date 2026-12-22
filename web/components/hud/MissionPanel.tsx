@@ -4,13 +4,19 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGame, DEFEAT_PROPERTY_FRAC } from '@/store/gameStore';
 import { FLEETS } from '@/lib/config/fleets';
 import { objectiveDone, objectiveHint } from '@/lib/engine/objectives';
+import { forInput } from '@/lib/device';
 
 type GameSnapshot = ReturnType<typeof useGame.getState>;
 
 /** The single most useful thing to do right now, for players who don't know the game yet (plus the fire it refers to). */
-function nextStep(s: GameSnapshot): { text: string; fireId?: string } {
-  const text = nextStepText(s);
-  return typeof text === 'string' ? { text } : text;
+export function nextStep(s: GameSnapshot): { text: string; fireId?: string } {
+  const step = nextStepText(s);
+  return typeof step === 'string' ? { text: forInput(step) } : { ...step, text: forInput(step.text) };
+}
+
+export function showFire(id: string) {
+  const st = useGame.getState(), f = st.fires.find((x) => x.id === id);
+  if (f) st.flyTo(f.lat, f.lon, 1.02);
 }
 
 function nextStepText(s: GameSnapshot): string | { text: string; fireId: string } {
@@ -30,15 +36,8 @@ function nextStepText(s: GameSnapshot): string | { text: string; fireId: string 
   return 'All drones busy — they rearm on landing. Try TACTICAL DRONE VIEW to fly one yourself.';
 }
 
-/** Mission tracker: objectives with live status, progress, and a next-step coach line. Also owns the RTS hotkeys. */
-export function MissionPanel() {
-  const scenario = useGame((s) => s.scenario);
-  const allFires = useGame((s) => s.fires);
-  // In a campaign the tracker follows the campaign's fires (engaged live hotspots are a side bonus).
-  const fires = scenario ? allFires.filter((f) => f.source === 'scenario') : allFires;
-  const ledger = useGame((s) => s.ledger);
-  const hint = useGame(useShallow(nextStep));
-
+/** Globe-view hotkeys: pause, time speed, clear. */
+export function useGlobeKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -57,62 +56,76 @@ export function MissionPanel() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+}
 
-  const out = fires.filter((f) => f.extinguished).length;
+/** How the mission stands: fires out and property still standing. In a campaign, engaged live hotspots are a side bonus and don't count. */
+export function useProgress() {
+  const scenario = useGame((s) => s.scenario);
+  const allFires = useGame((s) => s.fires);
+  const fires = scenario ? allFires.filter((f) => f.source === 'scenario') : allFires;
   const atRisk = fires.reduce((a, f) => a + f.propertyInitialUSD, 0);
-  const standing = atRisk ? fires.reduce((a, f) => a + f.propertyRemainingUSD, 0) / atRisk : 1;
+  return {
+    scenario,
+    fires,
+    out: fires.filter((f) => f.extinguished).length,
+    standing: atRisk ? fires.reduce((a, f) => a + f.propertyRemainingUSD, 0) / atRisk : 1,
+  };
+}
 
+/** Mission tracker: objectives with live status, progress, and a next-step coach line. */
+export function MissionPanel() {
+  const hint = useGame(useShallow(nextStep));
+  useGlobeKeys();
   return (
     <aside className="pointer-events-none absolute left-3 top-[92px] z-20 w-[300px] max-w-[38vw]">
       <div className="glass px-3 py-2">
-        <div className="panel__title">{scenario ? `MISSION · ${scenario.title}` : 'FREE PLAY'}</div>
-        {fires.length > 0 && (
-          <div className="mt-2 space-y-1.5">
-            <Meter label="FIRES OUT" value={`${out}/${fires.length}`} frac={out / fires.length} tone="good" />
-            {scenario && (
-              <Meter
-                label="PROPERTY STANDING"
-                value={`${Math.round(standing * 100)}%`}
-                frac={standing}
-                tone={standing > 0.5 ? 'good' : 'bad'}
-                mark={DEFEAT_PROPERTY_FRAC}
-                title={`Mission fails below ${DEFEAT_PROPERTY_FRAC * 100}%`}
-              />
-            )}
-          </div>
-        )}
-        {scenario && (
-          <ul className="mt-2 space-y-1 text-[11px] leading-snug">
-            {scenario.objectives.map((o) => {
-              const done = objectiveDone(o, fires, ledger);
-              return (
-                <li key={o.id} className={`objective ${done ? 'objective--done' : ''}`}>
-                  {done ? '✔' : o.optional ? '◇' : '◆'} {o.title}
-                  {o.optional && <span className="text-white/40"> (optional)</span>}
-                  {!done && <div className="objective__hint">{objectiveHint(o, fires)}</div>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <MissionProgress />
         <div className="coach">
           <span className="coach__tag">NEXT</span> {hint.text}
-          {hint.fireId && (
-            <button
-              className="btn btn--xs pointer-events-auto ml-1"
-              onClick={() => {
-                const st = useGame.getState();
-                const f = st.fires.find((x) => x.id === hint.fireId);
-                if (f) st.flyTo(f.lat, f.lon, 1.02);
-              }}
-            >
-              SHOW
-            </button>
-          )}
+          {hint.fireId && <button className="btn btn--xs pointer-events-auto ml-1" onClick={() => showFire(hint.fireId!)}>SHOW</button>}
         </div>
-        <div className="mt-1 text-[10px] text-white/40">SPACE pause · 1 2 3 speed · ESC clear · drag to orbit</div>
+        <div className="touch:hidden mt-1 text-[10px] text-white/40">SPACE pause · 1 2 3 speed · ESC clear · drag to orbit</div>
       </div>
     </aside>
+  );
+}
+
+export function MissionProgress() {
+  const { scenario, fires, out, standing } = useProgress();
+  const ledger = useGame((s) => s.ledger);
+  return (
+    <>
+      <div className="panel__title">{scenario ? `MISSION · ${scenario.title}` : 'FREE PLAY'}</div>
+      {fires.length > 0 && (
+        <div className="mt-2 space-y-1.5">
+          <Meter label="FIRES OUT" value={`${out}/${fires.length}`} frac={out / fires.length} tone="good" />
+          {scenario && (
+            <Meter
+              label="PROPERTY STANDING"
+              value={`${Math.round(standing * 100)}%`}
+              frac={standing}
+              tone={standing > 0.5 ? 'good' : 'bad'}
+              mark={DEFEAT_PROPERTY_FRAC}
+              title={`Mission fails below ${DEFEAT_PROPERTY_FRAC * 100}%`}
+            />
+          )}
+        </div>
+      )}
+      {scenario && (
+        <ul className="mt-2 space-y-1 text-[11px] leading-snug">
+          {scenario.objectives.map((o) => {
+            const done = objectiveDone(o, fires, ledger);
+            return (
+              <li key={o.id} className={`objective ${done ? 'objective--done' : ''}`}>
+                {done ? '✔' : o.optional ? '◇' : '◆'} {o.title}
+                {o.optional && <span className="text-white/40"> (optional)</span>}
+                {!done && <div className="objective__hint">{forInput(objectiveHint(o, fires))}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
   );
 }
 

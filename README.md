@@ -144,6 +144,26 @@ A game controller works in the drone view too (`web/lib/gamepad.ts`): left stick
 `A` or `RT` drop, `X` (hold) lift out, `LT` boost, `Y` sensor, `B` camera, `RB` next fire, `Start` pause, `Back` globe. It
 rumbles on release and again when the load lands on fire.
 
+#### On a phone or tablet
+
+The game plays upright or sideways, and can be turned mid-flight. On a small screen the panels fold away and the view fills it:
+
+| Globe | Drone view | Drone view, held sideways |
+| --- | --- | --- |
+| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="430"> |
+
+| Globe | Drone view |
+| --- | --- |
+| Drag to turn, pinch to zoom, tap a fire to send drones | Left thumb: a stick appears where it lands. Push for throttle and turn, past the rim to boost |
+| The status chip (fires out, property standing) opens objectives, score and budget | Right thumb: **DROP** (hold to keep dropping), **▲ ▼** climb and descend |
+| A tapped fire, truck or drone gets a small card with what you can do; **FLEET**, **LOG** and **☰** open sheets | **LIFT** appears over a survivor; hold it |
+| **LIVE VIEW** on a card opens a feed: below the globe held upright, beside it held sideways, one at a time | **STD** changes sensor; **❚❚** pauses and holds camera, graphics, sound and the way out |
+
+`compact` and `touch` in `web/lib/breakpoints.ts` decide who gets this: phones both ways, tablets, and narrow desktop windows get
+the folded HUD; any touch screen gets the flying controls. Phones draw every graphics tier at 1.6× the resolution in the table below,
+since their picture has far fewer pixels. **☰ → FULL SCREEN** hides the browser's own bars; the button is left out where the browser
+doesn't offer that.
+
 #### Flying a sortie
 
 - **The front is simulated.** Fire spreads cell by cell with the wind, up slopes and through fuel, and stops at the river, wet
@@ -201,7 +221,8 @@ spectator views of the same simulation.
   Clicking a carrier on the globe opens a carrier feed directly.
 - Window controls: **◎** centres the globe on the feed, **✕** closes it, **PILOT** takes manual control of a drone
   working that area (tactical view), **CLOSE ALL** clears the column. Numbered markers on the globe match the windows.
-- Dragging the globe never opens a feed (clicks that move more than 5 px are treated as orbit drags).
+- Dragging the globe never opens a feed (clicks that move more than 5 px, or 14 px with a finger, are treated as orbit drags).
+- On a phone a tap on the globe does not open a feed by itself; use **LIVE VIEW** on the card of a fire or carrier.
 
 ### Software architecture
 
@@ -285,6 +306,8 @@ flowchart TB
       LOG["MissionLog"]
       MENU["CountrySelect → MissionBriefing<br/>nation · campaign bar · newspaper front page + brief"]
       THUD["TacticalHUD<br/>gauges · hit readout · radar · prompts<br/>sensor, graphics and sound switches"]
+      CHUD["CompactHud · Sheet<br/>phones: status chip, unit card, pull-up sheets<br/>instead of TopBar, BottomBar, panel and log"]
+      TCH["TouchControls<br/>stick · DROP · climb · LIFT"]
       DEB["Debrief<br/>outcome · itemised ledger · objectives · grade"]
       FP["FeedPanel · FeedView<br/>≤4 live 3D feeds of clicked globe points<br/>(the same world and pipeline as the drone view)"]
     end
@@ -327,6 +350,7 @@ flowchart TB
   GB -- "click → openFeed" --> GS
   GS -- "feeds[]" --> FP
   DCT --> TS --> THUD
+  TCH -- "touchStick · key events" --> DCT
   DCT -- "tacticalDrop · rescueCivilian" --> GS
   MD --> CR
   MD --> DCT
@@ -709,12 +733,16 @@ lib/sim/                  Wildfire automaton, flight model, particle pool and dr
 lib/render/               Quality tiers, shared passes and GLSL, atmospheres per campaign, trees, vehicle models
 lib/audio.ts              Synthesised rotor, wind, fire and cue sounds
 lib/gamepad.ts            Game controller sticks, buttons and rumble
+lib/breakpoints.ts        Which screens get the phone layout and the touch controls
+lib/device.ts             The same two questions for components, and tips reworded for touch
+lib/touchStick.ts         On-screen stick position, written by the HUD and read by the flight loop
 components/world/         The burning world: ground, forest, water, sky, town, flames, smoke, particles
 components/render/        HDR pipelines for the drone view and the globe, and the quality governor
 components/tactical/      Drone view: scene, terrain provider, survivors, player DroneController
 components/models/        Drone & 6x6 carrier meshes per nation
 scripts/trailer/          Trailer, clip and screenshot capture (capture.mjs, encode.sh)
-components/hud/           TopBar, BottomBar, MissionLog, MissionPanel, Toasts, CountrySelect + ArmoryViewer + MissionBriefing, TacticalHUD, Debrief
+components/hud/           TopBar, BottomBar, MissionLog, MissionPanel, Toasts, CountrySelect + ArmoryViewer + MissionBriefing, TacticalHUD, Debrief;
+                          CompactHud + Sheet (phones), TouchControls
 ```
 
 #### Economic model

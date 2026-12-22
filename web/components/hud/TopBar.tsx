@@ -2,7 +2,7 @@
 import { useGame } from '@/store/gameStore';
 import { finalScore, fmtUSD, livesSavedBonus, totalSuppressionCost } from '@/lib/engine/economics';
 
-function clock(sim: number) {
+export function clock(sim: number) {
   const h = Math.floor(sim / 3600), m = Math.floor((sim % 3600) / 60), s = Math.floor(sim % 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }

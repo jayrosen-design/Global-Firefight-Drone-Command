@@ -6,7 +6,7 @@ import { AdditiveBlending, Group, PlaneGeometry, ShaderMaterial } from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { latLonToVector3, surfaceFrame } from '@/lib/geo/wgs84';
 import { intensity, type Fire } from '@/lib/engine/fire';
-import { useGame } from '@/store/gameStore';
+import { autoFeed, useGame } from '@/store/gameStore';
 import { isDrag } from '@/lib/geo/clicks';
 import { useGlobeTiles } from '@/lib/tiles/TilesContext';
 import { SurfaceTracker } from '@/lib/tiles/surface';
@@ -161,7 +161,7 @@ export function clickFire(fireId: string) {
   if (!fire) return;
   const sent = !fire.extinguished && st.dispatchTo(fire.id);
   if (!sent || st.selection?.type !== 'carrier') st.select({ type: 'fire', id: fire.id });
-  st.openFeed({ lat: fire.lat, lon: fire.lon }, { fireId: fire.id });
+  autoFeed({ lat: fire.lat, lon: fire.lon }, { fireId: fire.id });
 }
 
 export function FireEntities() {

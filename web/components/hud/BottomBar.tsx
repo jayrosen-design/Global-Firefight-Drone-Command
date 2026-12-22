@@ -2,7 +2,8 @@
 import { useGame } from '@/store/gameStore';
 import { FLEETS, COUNTRY_CODES, fleetUiColor } from '@/lib/config/fleets';
 import { fmtUSD } from '@/lib/engine/economics';
-import { intensity } from '@/lib/engine/fire';
+import type { CarrierVehicle } from '@/lib/engine/CarrierVehicle';
+import { intensity, type Fire } from '@/lib/engine/fire';
 import { haversineKm } from '@/lib/geo/wgs84';
 import { Flag } from './Flag';
 
@@ -54,10 +55,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
                   className="btn btn--primary"
                   disabled={carrier.dronesReady <= 0 || !fires.some((x) => !x.extinguished)}
                   title="Or click any fire on the globe — this carrier launches while it is selected"
-                  onClick={() => {
-                    const near = fires.filter((x) => !x.extinguished).sort((a, b) => haversineKm(a, carrier) - haversineKm(b, carrier))[0];
-                    if (near) st().dispatch(carrier.id, near.id);
-                  }}
+                  onClick={() => sendToNearest(carrier)}
                 >
                   SEND TO NEAREST FIRE
                 </button>
@@ -72,7 +70,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
             <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
               <Kv k="FRP" v={`${fire.frp.toFixed(0)} MW`} />
               <Kv k="INTENSITY" v={`${Math.round(intensity(fire) * 100)}%`} />
-              <Kv k="STATUS" v={fire.extinguished ? 'OUT' : fire.contained ? 'CONTAINED' : fire.holdSec > 0 ? 'HELD BY DRONES' : 'SPREADING'} />
+              <Kv k="STATUS" v={fireStatus(fire)} />
               <Kv k="PROPERTY AT RISK" v={fmtUSD(fire.propertyRemainingUSD)} />
               <Kv k="PEOPLE AT RISK" v={Math.round(fire.populationRemaining).toLocaleString()} />
               <Kv k="ON STATION" v={String(drones.filter((d) => d.targetFireId === fire.id && d.state !== 'enroute').length)} />
@@ -132,24 +130,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
             <button className="btn btn--xs" onClick={() => st().backToMenu()}>MENU</button>
           </div>
         </div>
-        <div className={`mt-2 grid gap-1 ${compact ? 'grid-cols-6' : 'grid-cols-3 xl:grid-cols-6'}`}>
-          {COUNTRY_CODES.map((c) => {
-            const f = FLEETS[c];
-            const owned = carriers.filter((x) => x.country === c);
-            return (
-              <button
-                key={c}
-                className={`fleet ${placing === c ? 'fleet--active' : ''}`}
-                style={{ borderColor: fleetUiColor(c) }}
-                onClick={() => (placing === c ? st().cancelPlacing() : st().beginPlacingCarrier(c))}
-                title={`${f.carrier.model} — click, then click the globe to deploy`}
-              >
-                <div className="fleet__flag"><Flag code={c} h={16} /></div>
-                {compact ? <div className="fleet__meta">{c} · {owned.length}</div> : <><div className="fleet__name">{f.drone.model}</div><div className="fleet__meta">{f.agency} · {owned.length} deployed</div></>}
-              </button>
-            );
-          })}
-        </div>
+        <FleetGrid compact={compact} className={compact ? 'grid-cols-6' : 'grid-cols-3 xl:grid-cols-6'} />
       </div>
 
       {/* Camera toggle */}
@@ -161,6 +142,47 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
       </div>
     </footer>
   );
+}
+
+/** One button per nation: pick one, then the globe, to deploy its carrier. */
+export function FleetGrid({ compact = false, className, onPick }: { compact?: boolean; className: string; onPick?: () => void }) {
+  const carriers = useGame((s) => s.carriers);
+  const placing = useGame((s) => s.placingCarrier);
+  const { beginPlacingCarrier, cancelPlacing } = useGame.getState();
+  return (
+    <div className={`mt-2 grid gap-1 ${className}`}>
+      {COUNTRY_CODES.map((c) => {
+        const f = FLEETS[c];
+        const owned = carriers.filter((x) => x.country === c);
+        return (
+          <button
+            key={c}
+            className={`fleet ${placing === c ? 'fleet--active' : ''}`}
+            style={{ borderColor: fleetUiColor(c) }}
+            onClick={() => {
+              if (placing === c) cancelPlacing();
+              else beginPlacingCarrier(c);
+              onPick?.();
+            }}
+            title={`${f.carrier.model} — click, then click the globe to deploy`}
+          >
+            <div className="fleet__flag"><Flag code={c} h={16} /></div>
+            {compact ? <div className="fleet__meta">{c} · {owned.length}</div> : <><div className="fleet__name">{f.drone.model}</div><div className="fleet__meta">{f.agency} · {owned.length} deployed</div></>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function sendToNearest(carrier: CarrierVehicle) {
+  const { fires, dispatch } = useGame.getState();
+  const near = fires.filter((x) => !x.extinguished).sort((a, b) => haversineKm(a, carrier) - haversineKm(b, carrier))[0];
+  if (near) dispatch(carrier.id, near.id);
+}
+
+export function fireStatus(f: Fire) {
+  return f.extinguished ? 'OUT' : f.contained ? 'CONTAINED' : f.holdSec > 0 ? 'HELD BY DRONES' : 'SPREADING';
 }
 
 function Kv({ k, v }: { k: string; v: string }) {
