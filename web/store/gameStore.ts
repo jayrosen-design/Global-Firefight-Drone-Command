@@ -10,7 +10,7 @@ import { haversineKm, type LatLon } from '@/lib/geo/wgs84';
 import { applyDrop, BALANCE, createScenarioFires, fireFromHotspot, stepFire, type Fire } from '@/lib/engine/fire';
 import { createCarrier, stepCarrier, type CarrierVehicle } from '@/lib/engine/CarrierVehicle';
 import { batteryDrainPerSec, createDrone, droneRangeKm, nextSortie, progressRate, type DroneUnit } from '@/lib/engine/DroneUnit';
-import { emptyLedger, totalSuppressionCost, type Ledger } from '@/lib/engine/economics';
+import { emptyLedger, fmtUSD, totalSuppressionCost, type Ledger } from '@/lib/engine/economics';
 
 export type GameMode = 'menu' | 'rts' | 'tactical' | 'debrief';
 export type VisionMode = 'standard' | 'ir' | 'lidar';
@@ -648,7 +648,7 @@ function creditExtinguish(fire: Fire, ledger: Ledger, log: (text: string, kind?:
   ledger.propertySavedUSD += fire.propertyRemainingUSD;
   ledger.populationProtected += Math.round(fire.populationRemaining);
   ledger.firesExtinguished += 1;
-  log(`${fire.label ?? 'Fire'} extinguished. Property saved ${(fire.propertyRemainingUSD / 1e6).toFixed(1)}M, ${Math.round(fire.populationRemaining).toLocaleString()} residents protected.`, 'success');
+  log(`${fire.label ?? 'Fire'} extinguished. Property saved ${fmtUSD(fire.propertyRemainingUSD)}, ${Math.round(fire.populationRemaining).toLocaleString()} residents protected.`, 'success');
 }
 
 export const selectFleet = (c: CountryCode) => FLEETS[c];

@@ -9,7 +9,7 @@ Dual-mode RTS and third-person tactical firefighting simulation driven by live N
 
 ## Web Prototype (God Eye fork)
 
-**▶ [Watch the gameplay trailer (1:07)](web/docs/trailer/global-firefight-trailer.mp4)**
+**▶ [Watch the gameplay trailer (1:02)](web/docs/trailer/global-firefight-trailer.mp4)**
 
 ![Gameplay teaser: a drop on the Camp Fire front, and a fire going out](web/docs/trailer/teaser.gif)
 
@@ -149,11 +149,12 @@ rumbles on release and again when the load lands on fire.
 - **The front is simulated.** Fire spreads cell by cell with the wind, up slopes and through fuel, and stops at the river, wet
   ground and retardant. Drops put out the cells they land on, so aim for the flames, not the middle of the burn.
 - **Accuracy pays.** Each hit is graded by how much of the load lands on flame. Consecutive solid hits build a **streak** that
-  makes each drop up to 40% stronger; a miss or a glancing hit resets it.
+  makes each drop up to 40% stronger; a miss or a glancing hit resets it. A swarm's drop is one hit, judged on the lead's aim.
 - **The drone has weight.** It leans to accelerate, slides through turns, jumps when the load leaves, and gets thrown about in
   the hot column over a fire.
 - **When a fire goes out** the view slows down for a moment, then `N` takes the sortie straight to the nearest fire still burning,
-  with a full tank, for the battery that distance costs.
+  with a full tank, for the battery that distance costs. The HUD warns below 5%; at zero the drone flies itself home and you
+  are back on the globe.
 
 #### Graphics and sound
 

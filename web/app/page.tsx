@@ -200,7 +200,7 @@ export default function LandingPage() {
               <source src="/media/trailer.webm" type="video/webm" />
               <source src="/media/trailer.mp4" type="video/mp4" />
             </video>
-            <span className="lp-frame__tag">● GAMEPLAY TRAILER · 1:07</span>
+            <span className="lp-frame__tag">● GAMEPLAY TRAILER · 1:02</span>
           </div>
           <figcaption>Scripted play, recorded from the running game. No sound.</figcaption>
         </figure>
