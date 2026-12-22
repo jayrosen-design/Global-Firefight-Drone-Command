@@ -77,17 +77,21 @@ vec3 applyBurn(inout vec3 albedo, vec2 xz, float keep) {
   // Break up the cell grid: warp the lookup, then erode the edges with noise.
   vec2 w = (texture2D(uNoise, xz * 0.012).rb - 0.5) * 20.0;
   vec4 s = burnState(xz + w);
-  float n = texture2D(uNoise, xz * 0.045).r, fine = texture2D(uNoise, xz * 0.21).b;
+  // Two rotated scales per lookup, so the tiles never line up into a visible weave.
+  vec2 rot = mat2(0.80, 0.60, -0.60, 0.80) * xz;
+  float n = texture2D(uNoise, xz * 0.031).r * 0.6 + texture2D(uNoise, rot * 0.0137).a * 0.4;
+  float fine = texture2D(uNoise, rot * 0.17).b * 0.6 + texture2D(uNoise, xz * 0.061).b * 0.4;
   float ch = smoothstep(0.12, 0.62, s.g + (n - 0.5) * 0.7) * keep;
-  vec3 ash = mix(vec3(0.014, 0.012, 0.011), vec3(0.17, 0.16, 0.155), smoothstep(0.52, 0.78, fine * 0.6 + n * 0.5));
+  vec3 ash = mix(vec3(0.012, 0.011, 0.010), vec3(0.15, 0.145, 0.14), smoothstep(0.5, 0.72, fine * 0.5 + n * 0.55));
   albedo = mix(albedo, ash, ch * 0.94);
   float coat = smoothstep(0.22, 0.6, s.a + (n - 0.5) * 0.55) * keep;
   albedo = mix(albedo, uStain * (0.75 + fine * 0.5), coat * 0.88);
   float wet = smoothstep(0.05, 0.7, s.b) * keep;
   albedo *= 1.0 - wet * 0.45 * (1.0 - coat * 0.6);
   // Live embers: veins of heat in the ash, brightest where the front just passed.
-  float vein = smoothstep(0.62, 0.9, texture2D(uNoise, xz * 0.09 + uTime * 0.004).g + fine * 0.22);
-  float pulse = 0.6 + 0.4 * sin(uTime * 2.1 + n * 30.0);
+  float cell = texture2D(uNoise, rot * 0.037 + uTime * 0.002).g * 0.6 + texture2D(uNoise, xz * 0.0091).g * 0.4;
+  float vein = smoothstep(0.52, 0.86, cell + (fine - 0.5) * 0.9);
+  float pulse = 0.6 + 0.4 * sin(uTime * 2.1 + n * 40.0);
   float hot = s.r * 1.3 + ch * smoothstep(0.02, 0.4, textureLod(uBurn, gridUv(xz), 2.0).r) * 0.9;
   vec3 ember = vec3(1.0, 0.23, 0.03) * vein * pulse * hot * (1.0 - wet) * 9.0;
   ember += vec3(1.0, 0.30, 0.045) * smoothstep(0.3, 0.95, s.r + (n - 0.5) * 0.7) * (0.35 + 1.4 * vein) * 1.6 * (1.0 - wet);

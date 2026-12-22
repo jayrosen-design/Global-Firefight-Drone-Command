@@ -58,7 +58,7 @@ export function stepFlight(s: FlightState, input: FlightInput, spec: { maxSpeed:
   s.vz += az * dt;
 
   const climbSpeed = 34 * agility;
-  let ay = (input.climb * climbSpeed - s.vy) * 3.2 + env.heat * (22 + 9 * Math.sin(t * 5.2));
+  let ay = (input.climb * climbSpeed - s.vy) * 3.2 + env.heat * (11 + 10 * Math.sin(t * 5.2));
   const agl = s.y - env.groundY;
   if (agl < 14) ay += (14 - agl) * 1.6 * (input.climb < 0 ? 0.35 : 1); // ground effect cushion
   s.vy += ay * dt;

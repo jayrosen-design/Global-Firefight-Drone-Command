@@ -45,7 +45,8 @@ float shell(vec3 p, out float h, out float rr) {
   h = (p.y - uBase.y) / uShape.y;
   if (h < -0.02 || h > 1.0) { rr = 9.0; return 0.0; }
   float hh = max(h, 0.0);
-  vec2 c = uBase.xz + uShape.zw * (hh * hh * 0.75 + hh * 0.25);
+  vec2 c = uBase.xz + uShape.zw * (hh * hh * 0.75 + hh * 0.25)
+         + vec2(sin(hh * 7.0 + uSeed * 9.0 - uTime * 0.07), cos(hh * 6.0 + uSeed * 5.0 - uTime * 0.06)) * uShape.x * hh * 0.5;
   float r = uShape.x * (0.95 + 2.3 * pow(hh, 0.85));
   rr = length(p.xz - c) / r;
   float column = smoothstep(1.0, 0.4, rr);
@@ -60,7 +61,7 @@ float coarse(vec3 p, out float h, out float rr, out vec3 q) {
   vec2 s = mat2(cos(a), sin(a), -sin(a), cos(a)) * (p.xz - uBase.xz - uShape.zw * h);
   q = vec3(s.x, p.y * 0.66 - uTime * (17.0 - 8.0 * h), s.y) / (uShape.x * 2.9) + uSeed;
   float n = texture(uNoise3, q).r;
-  return clamp((n - (1.0 - e) * 0.70 - 0.13) * 2.8, 0.0, 1.0);
+  return clamp((n - (1.0 - e) * 0.72 - 0.08) * 3.0, 0.0, 1.0);
 }
 void main() {
   if (uVision > 1.5) discard;          // lidar sees straight through
@@ -85,8 +86,9 @@ void main() {
   vec3 sum = vec3(0.0);
   float sig = uPower.x * (uVision > 0.5 ? 0.10 : 1.0);   // thermal looks through most of it
   float mu = dot(rd, uSunDir);
-  float phase = 0.55 + 1.5 * pow(max(mu, 0.0), 6.0) + 0.5 * max(mu, 0.0);
-  vec3 skyAmb = (uZenith * 0.55 + uHaze * 0.45) * 0.62;
+  float phase = 0.6 + 0.8 * pow(max(mu, 0.0), 8.0) + 0.3 * max(mu, 0.0);
+  vec3 sunlight = mix(vec3(dot(uSunCol, vec3(0.3, 0.5, 0.2))), uSunCol, 0.45);   // soot greys the light it scatters
+  vec3 skyAmb = (uZenith * 0.7 + uHaze * 0.3) * 0.75;
   float reach = 0.0;
   for (int i = 0; i < STEPS; i++) {
     vec3 p = ro + rd * t, q;
@@ -94,17 +96,18 @@ void main() {
     float d = coarse(p, h, rr, q);
     if (d > 0.01) {
       float e = texture(uNoise3, q * 4.1 + vec3(0.0, uTime * 0.03, 0.0)).g;
-      d = clamp(d - e * 0.42 * (1.15 - d), 0.0, 1.0);
+      d = clamp(d - e * 0.5 * (1.1 - d), 0.0, 1.0);
+      d *= mix(0.16, 1.0, smoothstep(30.0, 420.0, t));   // flying inside it, the pilot can still see the ground
       if (d > 0.004) {
         // Two taps toward the sun: enough for bright rims and dark hearts.
         float sh, sr; vec3 sq;
         float s = coarse(p + uSunDir * uShape.x * 0.45, sh, sr, sq) + coarse(p + uSunDir * uShape.x * 1.25, sh, sr, sq) * 1.6;
         float sun = exp(-s * 1.55) * (1.0 - exp(-d * 5.0) * 0.45);
-        float under = exp(-max(h, 0.0) * 13.0) * exp(-rr * rr * 0.6);
+        float under = exp(-max(p.y - uBase.y, 0.0) / 44.0) * exp(-rr * rr * 0.5);
         float flick = 0.84 + 0.16 * sin(uTime * 7.0 + q.x * 9.0) * sin(uTime * 4.3 + q.z * 11.0);
         vec3 soot = mix(uSoot * 0.45, uSoot, smoothstep(0.04, 0.55, h));
-        vec3 light = uSunCol * sun * phase * 0.42 + skyAmb * (0.45 + 0.55 * h);
-        vec3 c = soot * light + vec3(1.0, 0.25, 0.04) * under * uPower.y * flick * (0.25 + 1.5 * (1.0 - e)) * 1.7;
+        vec3 light = sunlight * sun * phase * 0.6 + skyAmb * (0.5 + 0.6 * h);
+        vec3 c = soot * light + vec3(1.0, 0.24, 0.035) * under * uPower.y * flick * (0.2 + 1.6 * (1.0 - e)) * 1.8;
         float ext = d * sig * dt * mix(1.25, 0.55, h);
         float at = exp(-ext);
         sum += c * (1.0 - at) * trans;
@@ -139,7 +142,7 @@ export function Smoke({ fires, volume }: { fires: LocalFire[]; volume: ReturnTyp
           uShape: { value: [80, 700, 0, 0] },
           uPower: { value: new Vector2(0, 0) },
           uSeed: { value: h },
-          uSoot: { value: new Color('#55504e') },
+          uSoot: { value: new Color('#66676b') },
           uLo: { value: new Vector3() },
           uHi: { value: new Vector3() },
         };
@@ -179,11 +182,11 @@ export function Smoke({ fires, volume }: { fires: LocalFire[]; volume: ReturnTyp
       p.radius += ((front && front.mass > 1 ? front.radius : 90) - p.radius) * Math.min(1, dt * 0.5);
       const r = Math.max(48, p.radius * 1.02), h = 760 + 1150 * Math.min(1.1, p.fill);
       const y = world.field.at(p.x, p.z);
-      const dx = world.wind.x * h * 0.062, dz = world.wind.y * h * 0.062;
+      const dx = world.wind.x * h * 0.05, dz = world.wind.y * h * 0.05;
       const u = p.uniforms;
       u.uBase.value.set(p.x, y - 6, p.z);
       u.uShape.value = [r, h, dx, dz];
-      u.uPower.value.set(0.026 * Math.min(1, p.fill * 1.25), Math.min(1.2, p.fill * 1.15));
+      u.uPower.value.set(0.034 * Math.min(1, p.fill * 1.25), Math.min(1.2, p.fill * 1.15));
       const top = r * 3.3;
       u.uLo.value.set(Math.min(p.x - r, p.x + dx - top), y - 30, Math.min(p.z - r, p.z + dz - top));
       u.uHi.value.set(Math.max(p.x + r, p.x + dx + top), y + h, Math.max(p.z + r, p.z + dz + top));

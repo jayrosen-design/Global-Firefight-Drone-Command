@@ -204,7 +204,7 @@ void main() {
     vec3 m = scene(uv);
     col = vec3(texture2D(tColor, uv + c * ca).r * 0.5 + m.r * 0.5, m.g, texture2D(tColor, uv - c * ca).b * 0.5 + m.b * 0.5);
     col += texture2D(tBloom, uv).rgb * 0.5 + texture2D(tRays, uv).rgb;
-    col *= uExposure * (1.0 + uPunch * 0.12) * (1.0 - r2 * 0.42);
+    col *= uExposure * (1.0 + uPunch * 0.12) * 1.22 * (1.0 - r2 * 0.3);
     col = aces(col);
     // Grade: cool the shadows a touch, keep fire saturated.
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));

@@ -69,7 +69,7 @@ float near = 1.0 - smoothstep(250.0, 1500.0, dist);
 vec3 gn = normalize(vGn);
 float slope = 1.0 - gn.y;
 vec3 g = mix(uGrassA, uGrassB, smoothstep(0.34, 0.66, broad * 0.55 + mid * 0.45));
-g = mix(g, uSoil, smoothstep(0.56, 0.72, mid * 0.6 + fine * 0.45) * 0.75);
+g = mix(g, mix(uSoil, g, 0.45), smoothstep(0.6, 0.8, mid * 0.6 + fine * 0.45) * 0.7);
 g *= 0.68 + 0.64 * mix(0.5, fine * 0.6 + grit * 0.4, 0.35 + 0.65 * near);
 // Forest floor and, further out, the canopy itself.
 vec2 luv = (p + ${INNER.toFixed(1)}) / ${(INNER * 2).toFixed(1)};
@@ -84,7 +84,7 @@ vec3 rock = uRock * (0.5 + 0.75 * strata) * (0.75 + 0.5 * fine);
 g = mix(g, rock, smoothstep(0.17, 0.36, slope + (mid - 0.5) * 0.16));
 // Silt and gravel along the water line.
 float bank = smoothstep(9.0, 1.5, vWp.y - (${WATER_LEVEL.toFixed(1)}) + (mid - 0.5) * 5.0);
-g = mix(g, uSoil * (0.55 + 0.5 * fine), bank);
+g = mix(g, mix(uSoil, uRock, 0.7) * (0.5 + 0.45 * fine), bank);
 diffuseColor.rgb = g * 1.35;
 heat = 0.07 + 0.10 * fine * near + 0.05 * (1.0 - woods);
 // Bump: finite differences of the same noise, faded with distance so it never shimmers.

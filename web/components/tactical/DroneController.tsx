@@ -35,11 +35,11 @@ varying vec2 vUv;
 uniform float uAim, uTime, uReady;
 uniform vec3 uTint;
 void main() {
-  vec3 c = mix(uTint, vec3(1.0, 0.72, 0.18), smoothstep(0.05, 0.35, uAim));
-  float tick = step(0.86, fract(vUv.x * 4.0 + 0.07)) * 0.0 + smoothstep(0.02, 0.0, abs(fract(vUv.x * 8.0) - 0.5) - 0.42) * 0.5;
+  vec3 c = mix(uTint, vec3(1.0, 0.78, 0.22), smoothstep(0.05, 0.35, uAim));
+  float tick = smoothstep(0.02, 0.0, abs(fract(vUv.x * 8.0) - 0.5) - 0.42) * 0.38;
   float line = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.55, vUv.y);
   float sweep = 0.75 + 0.25 * sin(uTime * 6.0 - vUv.x * 12.566) * step(0.05, uAim);
-  gl_FragColor = vec4(c * (1.5 + uAim * 1.6), line * (0.55 + tick) * sweep * mix(0.25, 1.0, uReady));
+  gl_FragColor = vec4(c, line * (0.62 + tick + uAim * 0.3) * sweep * mix(0.3, 1.0, uReady));
 }`;
 
 interface Emitter {
@@ -106,6 +106,10 @@ export function DroneController({
 
   const aimUniforms = useMemo(() => ({ uAim: { value: 0 }, uReady: { value: 1 }, uTime: world.uniforms.uTime, uTint: { value: new Color('#5ef2ff') } }), [world]);
   const ring = useGroundRing(AIM, aimUniforms, false);
+  useEffect(() => {
+    world.overlay.add(ring.mesh);
+    return () => void world.overlay.remove(ring.mesh);
+  }, [world, ring]);
   const path = useMemo(() => new Float32Array(PATH_POINTS * 3), []);
 
   useEffect(() => {
@@ -160,10 +164,10 @@ export function DroneController({
       const f = sim.fronts[0] ?? { x: fires[0]?.x ?? 0, z: fires[0]?.z ?? 0, radius: 100 };
       const sun = world.atmosphere.sunDir, a = Math.atan2(-sun.x, -sun.z) + 0.55, d = f.radius + 560;
       const x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d, yaw = Math.atan2(f.x - x, f.z - z);
-      flight.current = { x, y: ground(x, z) + 150, z, vx: Math.sin(yaw) * 30, vy: 0, vz: Math.cos(yaw) * 30, yaw, pitch: 0, roll: 0, yawRate: 0 };
-      rig.wing = wings.map(() => new Vector3(x, ground(x, z) + 150, z));
+      flight.current = { x, y: ground(x, z) + 118, z, vx: Math.sin(yaw) * 42, vy: 0, vz: Math.cos(yaw) * 42, yaw, pitch: 0, roll: 0, yawRate: 0 };
+      rig.wing = wings.map(() => new Vector3(x, ground(x, z) + 118, z));
       rig.started = true;
-      rig.cam.set(x - Math.sin(yaw) * 90, ground(x, z) + 185, z - Math.cos(yaw) * 90);
+      rig.cam.set(x - Math.sin(yaw) * 90, ground(x, z) + 165, z - Math.cos(yaw) * 90);
       rig.look.set(f.x, ground(f.x, f.z) + 60, f.z);
     }
     const s = flight.current, k = keys.current, spec = fleet.drone.tactical;
@@ -212,7 +216,7 @@ export function DroneController({
     const hit = predictImpact(s, wind.x, wind.y, ground, path);
     const window = (spec.dropRadius * 6 + 40) * (terrain.real ? 1.6 : 1);
     const inRing = sim.massNear(hit.x, hit.z, FOOTPRINT).mass, near = sim.massNear(hit.x, hit.z, window);
-    const aim = Math.min(1, inRing / 11);
+    const aim = Math.min(1, inRing / 6.5);
     aimUniforms.uAim.value += (aim - aimUniforms.uAim.value) * Math.min(1, dt * 12);
     aimUniforms.uReady.value = live && live.payloadLitres > 0 ? 1 : 0;
     aimUniforms.uTint.value.set(vision === 'ir' ? '#ffffff' : '#5ef2ff');
@@ -225,7 +229,7 @@ export function DroneController({
       rig.dropCooldown = 0.6;
       const kind = fleet.drone.suppressant;
       const sortie = [drone.id, ...wings];
-      const count = Math.max(40, Math.round((world.quality.particles * 0.05) / Math.sqrt(sortie.length)));
+      const count = Math.max(70, Math.round((world.quality.particles * 0.07) / Math.sqrt(sortie.length)));
       const debits = new Map<string, number>();
       sortie.forEach((id, from) => {
         const d = st.drones.find((q) => q.id === id);
@@ -251,14 +255,14 @@ export function DroneController({
       s.vy += 5; // the frame jumps as the weight leaves
       rig.trauma = Math.min(1, rig.trauma + 0.22);
     }
-    const tint = fleet.drone.suppressant === 'retardant' ? [0.86, 0.13, 0.12] : fleet.drone.suppressant === 'foam' ? [0.95, 0.97, 1] : [0.62, 0.78, 0.88];
+    const tint = fleet.drone.suppressant === 'retardant' ? [0.72, 0.09, 0.08] : fleet.drone.suppressant === 'foam' ? [0.95, 0.97, 1] : [0.62, 0.78, 0.88];
     for (const e of rig.emitters) {
       const n = Math.min(e.left, Math.ceil((e.total / 0.42) * dt));
       const p = e.from === 0 ? rig.tmp.set(s.x, s.y - 4, s.z) : rig.tmp.copy(rig.wing[e.from - 1] ?? rig.cam).setY((rig.wing[e.from - 1]?.y ?? s.y) - 4);
       const v = releaseVelocity(s);
       for (let i = 0; i < n; i++) {
         const back = Math.random() * dt, j = () => (Math.random() - 0.5) * 2;
-        const ok = pool.spawn(Kind.Drop, p.x - s.vx * back + j() * 1.6, p.y + j(), p.z - s.vz * back + j() * 1.6, v[0] + j() * 5.5, v[1] + j() * 5, v[2] + j() * 5.5, 0.85 + Math.random() * 1.25, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], e.salvo);
+        const ok = pool.spawn(Kind.Drop, p.x - s.vx * back + j() * 1.6, p.y + j(), p.z - s.vz * back + j() * 1.6, v[0] + j() * 5.5, v[1] + j() * 5, v[2] + j() * 5.5, 0.5 + Math.random() * 0.8, 20 + Math.random() * 0.999, tint[0], tint[1], tint[2], e.salvo);
         // Pool full: land it unseen so the physics and the credit stay right.
         if (!ok) settleUnseen(world, e.salvo, hit.x + j() * 18, hit.z + j() * 18);
         else if (i % 4 === 0) pool.spawn(Kind.Mist, p.x, p.y - 2, p.z, v[0] * 0.7 + j() * 7, v[1] * 0.5, v[2] * 0.7 + j() * 7, 2.2 + Math.random() * 3, 0.8 + Math.random() * 1.1, tint[0], tint[1], tint[2], Math.random());
@@ -303,7 +307,7 @@ export function DroneController({
     }
     if (!nearCiv || !k.has('r')) rig.rescueHold = 0;
 
-    updateCamera(camera as PerspectiveCamera, rig, s, { mode: mode.current, speed: speed / (spec.maxSpeed * terrain.speedScale), heat, time, dt: Math.min(dtRaw, 0.05), ground, real: terrain.real, front: sim.fronts.find((f) => f.id === near.id) });
+    updateCamera(camera as PerspectiveCamera, rig, s, { mode: mode.current, speed: speed / (spec.maxSpeed * terrain.speedScale), heat, time, dt: Math.min(dtRaw, 0.05), ground, real: terrain.real, front: sim.fronts.find((f) => f.id === near.id), impact: hit });
     fx.scan.set(s.x, s.y, s.z);
 
     // HUD at 15 Hz: smooth to read, and React stays out of the frame loop.
@@ -342,19 +346,18 @@ export function DroneController({
           </group>
         </group>
       ))}
-      <primitive object={ring.mesh} />
-      {pad && <ResupplyPad x={pad.x} z={pad.z} country={drone.country} />}
+      {pad && <ResupplyPad x={pad.x} z={pad.z} country={drone.country} vision={vision} />}
     </>
   );
 }
 
-function ResupplyPad({ x, z, country }: { x: number; z: number; country: DroneUnit['country'] }) {
+function ResupplyPad({ x, z, country, vision }: { x: number; z: number; country: DroneUnit['country']; vision: VisionMode }) {
   const world = useWorld();
   const g = useRef<Group>(null);
   useFrame(() => g.current?.position.set(x, world.field.at(x, z), z));
   return (
     <group ref={g} scale={9}>
-      <CarrierModel country={country} selected />
+      <CarrierModel country={country} vision={vision} selected />
     </group>
   );
 }
@@ -391,9 +394,9 @@ function nearestRefill(world: World, s: FlightState, pad: { x: number; z: number
 
 interface CameraRig { cam: Vector3; look: Vector3; fwd: Vector3; tmp: Vector3; trauma: number; orbit: number }
 
-function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState, o: { mode: CameraMode; speed: number; heat: number; time: number; dt: number; ground: (x: number, z: number) => number; real: boolean; front?: { x: number; z: number } }) {
+function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState, o: { mode: CameraMode; speed: number; heat: number; time: number; dt: number; ground: (x: number, z: number) => number; real: boolean; front?: { x: number; z: number }; impact: { x: number; y: number; z: number } }) {
   const { fwd } = rig, back = o.real ? 60 : 44;
-  let stiff = 5.2, fov = 58 + Math.min(1.8, o.speed) * 9;
+  let stiff = 5.2, fov = 63 + Math.min(1.8, o.speed) * 7;
   if (o.mode === 'chase') {
     // Swings wide in turns and drops back under boost, so speed reads.
     const swing = -s.yawRate * 7;
@@ -417,11 +420,16 @@ function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState,
   rig.cam.y = Math.max(rig.cam.y, o.ground(rig.cam.x, rig.cam.z) + 4);
 
   if (o.mode === 'cinema') rig.tmp.set(s.x + (o.front ? (o.front.x - s.x) * 0.06 : 0), s.y, s.z + (o.front ? (o.front.z - s.z) * 0.06 : 0));
-  else rig.tmp.set(s.x + fwd.x * 95, s.y - (o.mode === 'nose' ? 45 : 14), s.z + fwd.z * 95);
+  else {
+    // Tip the camera so the impact ring rides in the lower third, but never lose the horizon.
+    const down = Math.atan2(rig.cam.y - o.impact.y, Math.max(20, Math.hypot(o.impact.x - rig.cam.x, o.impact.z - rig.cam.z)));
+    const pitch = Math.max(0.1, Math.min(o.mode === 'nose' ? 0.7 : 0.5, down - (camera.fov * Math.PI) / 360 * 0.42));
+    rig.tmp.set(rig.cam.x + fwd.x * 140, rig.cam.y - Math.tan(pitch) * 140, rig.cam.z + fwd.z * 140);
+  }
   rig.look.x += s.vx * o.dt;
   rig.look.y += s.vy * o.dt;
   rig.look.z += s.vz * o.dt;
-  rig.look.lerp(rig.tmp, 1 - Math.exp(-7 * o.dt));
+  rig.look.lerp(rig.tmp, 1 - Math.exp(-5 * o.dt));
 
   rig.trauma = Math.max(0, rig.trauma - o.dt * 1.5);
   const shake = Math.min(1, rig.trauma * rig.trauma + o.heat * 0.22) * 2.4, t = o.time * 21;

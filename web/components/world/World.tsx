@@ -41,6 +41,8 @@ export interface World {
   pool: ParticlePool;
   /** Smoke volumes, drawn by the pipeline at reduced resolution. */
   volumes: Scene;
+  /** Instruments (aiming ring) drawn over the finished picture, so smoke never hides them. */
+  overlay: Scene;
   seed: number;
   real: boolean;
   wind: Vector2;
@@ -108,6 +110,7 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
     field,
     pool: new ParticlePool(quality.particles),
     volumes: new Scene(),
+    overlay: new Scene(),
     seed,
     real,
     wind,

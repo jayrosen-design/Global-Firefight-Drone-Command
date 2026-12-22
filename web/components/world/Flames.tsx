@@ -56,7 +56,7 @@ void main() {
   if (uVision > 0.5) { gl_FragColor = vec4(vec3(3.5) * a, a); return; }
   vec3 v = vWp - cameraPosition;
   float haze = exp(-length(v) * uFog.x * 0.55);
-  gl_FragColor = vec4(c * a * haze, a * 0.55);
+  gl_FragColor = vec4(c * a * haze, a * mix(0.6, 0.92, temp));   // hot flame hides what is behind it, so sheets of fire keep their shape
 }`;
 
 /** Deterministic per-cell jitter, so a cell's flames stay put while it burns. */
@@ -104,7 +104,7 @@ export function Flames({ fires }: { fires: LocalFire[] }) {
     // Fewer flames per cell when a big front would overflow the budget.
     let cells = 0;
     sim.forEachBurning(() => cells++);
-    const per = Math.max(1, Math.min(4, Math.floor(cap / Math.max(1, cells))));
+    const per = Math.max(1, Math.min(3, Math.floor(cap / Math.max(1, cells))));
     sim.forEachBurning((x, z, b, cell) => {
       for (let k = 0; k < per && n < cap; k++) {
         const h1 = hash(cell * 3 + k * 17), h2 = hash(cell * 5 + k * 31 + 7), h3 = hash(cell * 11 + k * 13 + 3);

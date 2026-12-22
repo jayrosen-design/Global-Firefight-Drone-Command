@@ -28,13 +28,13 @@ interface AtmosphereSpec {
 }
 
 const SPECS: Record<string, AtmosphereSpec> = {
-  default: { sun: [250, 13], sunColor: '#ffcf9e', sunPower: 3.3, zenith: '#40587c', horizon: '#d99a68', haze: '#a98a74', hazeDensity: 0.7, ambient: 1, exposure: 1, deck: 0.5, grass: ['#50632e', '#7f7a42'], soil: '#6b543a', rock: '#77706a', canopy: '#27391d', water: '#1c2f33', trees: ['conifer', 'broadleaf'], photoTint: '#ffd2a8' },
+  default: { sun: [250, 13], sunColor: '#ffcf9e', sunPower: 3.3, zenith: '#4a6c9a', horizon: '#dcae84', haze: '#a3988e', hazeDensity: 0.7, ambient: 1, exposure: 1, deck: 0.5, grass: ['#50632e', '#7f7a42'], soil: '#6b543a', rock: '#77706a', canopy: '#27391d', water: '#1c2f33', trees: ['conifer', 'broadleaf'], photoTint: '#ffd2a8' },
   // Dawn on the ridge, amber light under a black column.
-  paradise: { sun: [108, 11], sunColor: '#ffc68e', sunPower: 3.6, zenith: '#475a78', horizon: '#e39a5e', haze: '#a8856c', hazeDensity: 0.75, ambient: 1, exposure: 1.02, deck: 0.62, grass: ['#566331', '#8a7d45'], soil: '#7a5535', rock: '#80756a', canopy: '#2a3b1e', water: '#20302f', trees: ['conifer', 'conifer', 'broadleaf'], photoTint: '#ffc795' },
+  paradise: { sun: [108, 11], sunColor: '#ffc68e', sunPower: 3.6, zenith: '#4c6b96', horizon: '#e6ae7c', haze: '#a39689', hazeDensity: 0.72, ambient: 1, exposure: 1.02, deck: 0.62, grass: ['#566331', '#8a7d45'], soil: '#7a5535', rock: '#80756a', canopy: '#2a3b1e', water: '#20302f', trees: ['conifer', 'conifer', 'broadleaf'], photoTint: '#ffc795' },
   // Wind-scoured dusk over dry cane grass and palms.
-  lahaina: { sun: [268, 8], sunColor: '#ffb48c', sunPower: 3.4, zenith: '#36466f', horizon: '#ee9468', haze: '#b08478', hazeDensity: 0.55, ambient: 0.95, exposure: 1.05, deck: 0.35, grass: ['#8a7840', '#a8904e'], soil: '#83502f', rock: '#5d504a', canopy: '#3a4a22', water: '#1b3a48', trees: ['palm', 'broadleaf'], photoTint: '#ffc0a0' },
+  lahaina: { sun: [268, 8], sunColor: '#ffb48c', sunPower: 3.4, zenith: '#3f5790', horizon: '#eea27e', haze: '#a98f8c', hazeDensity: 0.55, ambient: 0.95, exposure: 1.05, deck: 0.35, grass: ['#8a7840', '#a8904e'], soil: '#83502f', rock: '#5d504a', canopy: '#3a4a22', water: '#1b3a48', trees: ['palm', 'broadleaf'], photoTint: '#ffc0a0' },
   // "The Beast": boreal spruce beneath an orange-black ceiling.
-  fortmcmurray: { sun: [235, 15], sunColor: '#ffb070', sunPower: 3.0, zenith: '#40434c', horizon: '#d47c40', haze: '#93694c', hazeDensity: 0.95, ambient: 0.9, exposure: 1.05, deck: 0.85, grass: ['#465a2a', '#6c6d38'], soil: '#5c4a36', rock: '#6b6864', canopy: '#1d3018', water: '#2a2a26', trees: ['conifer'], photoTint: '#ffb27a' },
+  fortmcmurray: { sun: [235, 15], sunColor: '#ffb070', sunPower: 3.0, zenith: '#4b515e', horizon: '#d6864e', haze: '#92745f', hazeDensity: 0.95, ambient: 0.9, exposure: 1.05, deck: 0.85, grass: ['#465a2a', '#6c6d38'], soil: '#5c4a36', rock: '#6b6864', canopy: '#1d3018', water: '#2a2a26', trees: ['conifer'], photoTint: '#ffb27a' },
   // Yellow noon haze over floodplain.
   pantanal: { sun: [300, 34], sunColor: '#ffe0a0', sunPower: 3.3, zenith: '#6f8794', horizon: '#dcc68e', haze: '#bfae88', hazeDensity: 0.9, ambient: 1.05, exposure: 0.95, deck: 0.4, grass: ['#6c7a30', '#93923e'], soil: '#7a6340', rock: '#7a7464', canopy: '#33491d', water: '#4a4a30', trees: ['broadleaf', 'palm'], photoTint: '#ffe9bd' },
   // Night above the city: moonlight, and everything else lit by fire.
@@ -42,7 +42,7 @@ const SPECS: Record<string, AtmosphereSpec> = {
   // Pale sun through overcast, cool rock and dead spruce.
   saxon: { sun: [215, 27], sunColor: '#ffe3c4', sunPower: 2.5, zenith: '#7e8c98', horizon: '#c9c2b6', haze: '#a4a5a5', hazeDensity: 0.85, ambient: 1.05, exposure: 0.95, deck: 0.75, grass: ['#59663a', '#7a7a4c'], soil: '#75654c', rock: '#8f8574', canopy: '#2b3d26', water: '#26343a', trees: ['conifer', 'conifer', 'broadleaf'], photoTint: '#f4efe6' },
   // The red sky of New Year's Eve.
-  blacksummer: { sun: [285, 9], sunColor: '#ff8a5a', sunPower: 3.3, zenith: '#3d2428', horizon: '#d14a24', haze: '#8a4230', hazeDensity: 0.9, ambient: 0.9, exposure: 1.12, deck: 0.7, grass: ['#6e6636', '#8c7a44'], soil: '#8a4f30', rock: '#6f5f56', canopy: '#3a4527', water: '#33201c', trees: ['broadleaf'], photoTint: '#ff9a72' },
+  blacksummer: { sun: [285, 9], sunColor: '#ff8a5a', sunPower: 3.3, zenith: '#5a3a40', horizon: '#d14a24', haze: '#96523c', hazeDensity: 0.8, ambient: 1.25, exposure: 1.35, deck: 0.7, grass: ['#6e6636', '#8c7a44'], soil: '#8a4f30', rock: '#6f5f56', canopy: '#3a4527', water: '#33201c', trees: ['broadleaf'], photoTint: '#ff9a72' },
 };
 
 export interface Atmosphere {

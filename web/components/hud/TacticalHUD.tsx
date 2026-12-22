@@ -74,7 +74,6 @@ export function TacticalHUD() {
         </div>
       </header>
 
-      <div className={`pip ${t.aim > 0.35 ? 'pip--hot' : ''}`} aria-hidden />
       {t.lastDropAt > 0 && <HitReadout key={t.lastDropAt} mw={t.lastDropKnockdownMW} quality={t.lastDropQuality} />}
 
       <div className="fhud__prompt" role="status">

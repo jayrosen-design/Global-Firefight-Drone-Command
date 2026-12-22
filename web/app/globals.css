@@ -356,8 +356,8 @@ select.btn { appearance: none; }
 @media (max-width: 1100px) { .brief { grid-template-columns: minmax(0, 620px); } .paper { transform: none; } .brief__grid, .brief__record { grid-template-columns: 1fr; } }
 
 /* Flight HUD */
-.fhud__top { position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: 1fr minmax(260px, 420px) 1fr; align-items: start; gap: 16px; padding: 14px 18px 34px; background: linear-gradient(rgba(2,5,9,0.62), transparent); font-size: 11px; letter-spacing: 0.08em; color: rgba(255,255,255,0.75); text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
-.fhud__unit { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.fhud__top { position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 420px) minmax(0, 1fr); align-items: start; gap: 16px; padding: 14px 18px 34px; background: linear-gradient(rgba(2,5,9,0.62), transparent); font-size: 11px; letter-spacing: 0.08em; color: rgba(255,255,255,0.75); text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
+.fhud__unit { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; }
 .fhud__unit b { color: #fff; font-size: 13px; letter-spacing: 0.14em; }
 .fhud__boss-row { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; white-space: nowrap; }
 .fhud__boss-row b { color: #fff; letter-spacing: 0.12em; overflow: hidden; text-overflow: ellipsis; }
@@ -368,8 +368,6 @@ select.btn { appearance: none; }
 .fhud__money b { color: #fff; font-size: 13px; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .fhud__money .is-good { color: #7dffb3; } .fhud__money .is-bad { color: #ff9a84; }
 .fhud__mission { position: absolute; top: 40px; left: 18px; font-size: 10px; letter-spacing: 0.1em; color: rgba(255,255,255,0.55); text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
-.pip { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgba(255,255,255,0.75); box-shadow: 0 0 6px rgba(0,0,0,0.9); transition: background .1s; }
-.pip--hot { background: #ffc13d; box-shadow: 0 0 12px #ffc13d; }
 .hit { position: absolute; left: 50%; top: 33%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; color: #ffd98a; text-shadow: 0 0 18px rgba(255,150,40,0.7), 0 2px 4px #000; animation: hit-pop 1.7s ease-out forwards; }
 .hit b { font-size: 30px; font-weight: 900; letter-spacing: 0.02em; }
 .hit span, .hit--miss { font-size: 12px; font-weight: 700; letter-spacing: 0.26em; }
@@ -402,5 +400,5 @@ select.btn { appearance: none; }
 .fhud__help { position: absolute; right: 18px; top: 74px; display: grid; gap: 6px; padding: 12px 14px; font-size: 11px; color: rgba(255,255,255,0.78); }
 kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 3px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.28); background: rgba(0,0,0,0.45); font: inherit; font-size: 0.86em; text-align: center; color: #fff; }
 .fhud__paused { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); font-size: 34px; font-weight: 900; letter-spacing: 0.4em; color: #fff; text-shadow: 0 2px 12px #000; }
-@media (max-width: 1000px) { .fhud__gauges { gap: 14px; padding: 10px 14px; bottom: 74px; } .fhud__prompt { bottom: 158px; } .fhud__help { display: none; } .fhud__money span:last-child { display: none; } }
+@media (max-width: 1180px) { .fhud__right { bottom: auto; top: 64px; } .fhud__help { display: none; } .fhud__gauges { gap: 16px; padding: 10px 14px; } .fhud__tank { min-width: 140px; } .fhud__money { gap: 10px; } .fhud__money span:last-child { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hit { animation: none; } }

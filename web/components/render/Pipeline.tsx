@@ -186,6 +186,10 @@ class Renderer {
     f.uPunch.value = this.fx.punch;
     if (world.real) f.uElev.value.x = world.field.at(0, 0) - 110;
     this.draw(gl, this.final, null);
+    if (world.overlay.children.length) {
+      gl.autoClear = false;
+      gl.render(world.overlay, camera);
+    }
     gl.autoClear = auto;
   }
 

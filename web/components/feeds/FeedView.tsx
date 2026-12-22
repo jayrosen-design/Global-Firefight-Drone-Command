@@ -99,7 +99,7 @@ function FeedCarrier({ carrier, vision }: { carrier: CarrierVehicle; vision: Vis
   return (
     <group position={v}>
       <group scale={CARRIER_SCALE}>
-        <CarrierModel country={carrier.country} selected />
+        <CarrierModel country={carrier.country} vision={vision} selected />
       </group>
       {Array.from({ length: shown }, (_, i) => (
         <group key={i} position={[(i % 2 ? 1 : -1) * 3.6, ROOF_Y + 2.2, -4 - Math.floor(i / 2) * 8]} scale={3.2}>
