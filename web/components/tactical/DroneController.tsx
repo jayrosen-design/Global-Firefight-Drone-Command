@@ -42,7 +42,7 @@ void main() {
   float tick = smoothstep(0.02, 0.0, abs(fract(vUv.x * 8.0) - 0.5) - 0.42) * 0.38;
   float line = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.55, vUv.y);
   float sweep = 0.75 + 0.25 * sin(uTime * 6.0 - vUv.x * 12.566) * step(0.05, uAim);
-  gl_FragColor = vec4(c, line * (0.62 + tick + uAim * 0.3) * sweep * mix(0.3, 1.0, uReady));
+  gl_FragColor = vec4(c, line * (0.62 + tick + uAim * 0.3) * sweep * uReady);
 }`;
 
 interface Emitter {
@@ -308,14 +308,16 @@ export function DroneController({
 
     // Refill: skim the river, or hover at the truck on real maps.
     const overWater = !world.real && Math.abs(riverDistance(s.x, s.z, world.seed)) < RIVER_HALF_WIDTH + 12;
-    const scooping = (overWater ? agl < SCOOP_ALTITUDE : !!pad && Math.hypot(s.x - pad.x, s.z - pad.z) < 55 && agl < 45) && load < 1;
+    const overPad = !!pad && Math.hypot(s.x - pad.x, s.z - pad.z) < 55;
+    const scooping = (overWater ? agl < SCOOP_ALTITUDE : overPad && agl < 45) && load < 1;
     if (scooping) st.refillTactical(SCOOP_RATE * dt);
 
     // Rotor wash: rings on water, dust on land.
     const washTo = Math.max(0, 1 - agl / 34);
     rig.wash += (washTo - rig.wash) * Math.min(1, dt * 4);
     wash.set(s.x, s.z, rig.wash);
-    rig.dust += dt * rig.wash * (scooping ? 60 : 26);
+    // Only a drone low enough to scoop lifts spray; from higher up the wash just ruffles the water.
+    rig.dust += dt * rig.wash * (scooping ? 60 : overWater && agl > SCOOP_ALTITUDE ? 0 : 26);
     for (; rig.dust > 1; rig.dust--) {
       const a = Math.random() * 6.283, r = 5 + Math.random() * 9, sp = 9 + Math.random() * 12;
       // At speed the spray is a wake: it peels off behind, not over the aircraft.
@@ -380,6 +382,7 @@ export function DroneController({
       reticleLocked: near.mass > 1.5,
       aim,
       scooping,
+      overWater: overWater || overPad,
       waterBearing: water.bearing,
       waterDistance: water.distance,
       nearCivilian: nearCiv,
@@ -500,12 +503,16 @@ function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState,
   }
 }
 
-/** Pins the marker over the nearest burning front, or to the edge of the screen on the side to turn to. */
+/** Points at the nearest burning front when none is in view: pinned over it from afar, or to the edge of the screen on the side to turn to. */
 function placeBeacon(el: HTMLDivElement, camera: PerspectiveCamera, size: { width: number; height: number }, s: FlightState, fronts: World['sim']['fronts'], ground: (x: number, z: number) => number, v: Vector3, hide: boolean) {
   let best: (typeof fronts)[number] | null = null, dist = Infinity;
   for (const f of fronts) {
     const d = Math.hypot(f.x - s.x, f.z - s.z) - f.radius;
-    if (f.mass > 1 && d < dist) [best, dist] = [f, d];
+    if (f.mass <= 1) continue;
+    if (d < dist) [best, dist] = [f, d];
+    // A fire already close and on screen needs no pointing out.
+    v.set(f.x, ground(f.x, f.z) + 30, f.z).applyMatrix4(camera.matrixWorldInverse);
+    if (d < 500 && v.z < 0 && Math.abs(v.applyMatrix4(camera.projectionMatrix).x) < 0.85) hide = true;
   }
   if (!best || hide) return void (el.style.opacity = '0');
   v.set(best.x, ground(best.x, best.z) + 90, best.z).applyMatrix4(camera.matrixWorldInverse);
@@ -513,8 +520,7 @@ function placeBeacon(el: HTMLDivElement, camera: PerspectiveCamera, size: { widt
   v.applyMatrix4(camera.projectionMatrix);
   let x = behind ? -v.x : v.x, y = behind ? -1 : v.y;
   const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.74;
-  // Over the fire the flames speak for themselves.
-  el.style.opacity = off ? '1' : String(Math.max(0, Math.min(1, (dist - 350) / 250)));
+  el.style.opacity = '1';
   if (off) [x, y] = behind ? [Math.sign(x || 1) * 0.9, 0] : [Math.max(-0.9, Math.min(0.9, x)), Math.max(-0.4, Math.min(0.74, y))];
   el.style.transform = `translate(${((x + 1) / 2) * size.width}px, ${((1 - y) / 2) * size.height}px)`;
   el.dataset.side = !off || Math.abs(x) < 0.9 ? '' : x > 0 ? 'right' : 'left';

@@ -22,6 +22,8 @@ interface Telemetry {
   aim: number;
   /** Over open water and low enough to fill the tank. */
   scooping: boolean;
+  /** Above the refill, at any height. */
+  overWater: boolean;
   /** Bearing (deg, relative to the nose) and distance (m) to the nearest refill. */
   waterBearing: number;
   waterDistance: number;
@@ -48,6 +50,7 @@ export const useTelemetry = create<Telemetry>((set) => ({
   streak: 0,
   aim: 0,
   scooping: false,
+  overWater: false,
   waterBearing: 0,
   waterDistance: 0,
   x: 0,

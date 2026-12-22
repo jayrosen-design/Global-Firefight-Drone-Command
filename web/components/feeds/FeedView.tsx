@@ -180,7 +180,9 @@ function FeedCamera({ feed, fires, carriers, drones, groundY }: { feed: LiveFeed
     want.copy(pos).addScaledVector(away, 34).addScaledVector(side, 26).add(new Vector3(0, 12, 0));
     // Rigid mount (no easing) so the drone stays framed at any frame rate.
     camera.position.copy(want);
-    aim.copy(pos).lerp(lookAt, 0.3);
+    // Lead toward the fire, but never so far that the aircraft leaves the frame.
+    aim.copy(lookAt).sub(pos);
+    aim.setLength(Math.min(20, aim.length() * 0.3)).add(pos);
     camera.lookAt(aim);
   });
 

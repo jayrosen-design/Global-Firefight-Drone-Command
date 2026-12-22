@@ -3,139 +3,294 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Usage: next build && next start -p 3002, then: node scripts/trailer/capture.mjs [baseUrl]
-// Requires playwright-core and a Chromium (CHROMIUM_PATH). Frames land in scripts/trailer/frames;
-// encode with: ffmpeg -framerate 24 -i frames/f%05d.jpg -c:v libx264 -crf 20 -pix_fmt yuv420p trailer.mp4
+// Records the trailer shot by shot, and the README / landing-page stills, from the running game.
+//   NEXT_PUBLIC_DISABLE_3D_TILES=1 next build && next start -p 3002
+//   node scripts/trailer/capture.mjs [shot …]     (no arguments: everything; shots are independent, so run several at once)
+//   bash scripts/trailer/encode.sh                (needs ffmpeg)
+// Needs playwright-core and a Chromium (CHROMIUM_PATH). Set BASE to point at another server.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const BASE = process.argv[2] ?? 'http://localhost:3002/play';
+const BASE = process.env.BASE ?? 'http://localhost:3002/play';
+const FPS = 24;
+const VCLOCK = fs.readFileSync(path.join(HERE, 'vclock.js'), 'utf8');
 
-const FPS = 24, W = 1280, H = 720;
-const OUT = path.join(HERE, 'frames');
-fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+const STYLE = `
+  body.tr-title .cs, body.tr-clean .thud { visibility: hidden !important; }
+  #tr-cap { position: fixed; inset: auto 0 0; height: 120px; z-index: 9999; pointer-events: none; display: flex; align-items: flex-end;
+    justify-content: center; padding-bottom: 30px; background: linear-gradient(transparent, rgba(0,0,0,0.8)); }
+  body.tr-top #tr-cap { inset: 64px 0 auto; height: auto; padding: 0; background: none; }
+  #tr-cap span { font: 600 26px/1.2 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.02em; color: #fff; text-shadow: 0 2px 5px #000, 0 0 22px #000; text-align: center; }
+  #tr-cap b { color: #ffc26b; font-weight: 800; }
+  #tr-card { position: fixed; inset: 0; z-index: 9998; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; background: radial-gradient(ellipse at center, rgba(2,5,9,0.25), rgba(2,5,9,0.8) 80%); }
+  #tr-card .t1 { font: 900 78px/1 'JetBrains Mono', monospace; letter-spacing: 0.12em; color: #fff; text-shadow: 0 0 40px rgba(255,140,40,0.7), 0 2px 8px #000; }
+  #tr-card .t2 { font: 700 26px/1 'JetBrains Mono', monospace; letter-spacing: 0.5em; color: #ffc26b; margin-top: 18px; }
+  #tr-card .t3 { font: 500 18px/1.6 'JetBrains Mono', monospace; color: rgba(255,255,255,0.88); margin-top: 32px; text-shadow: 0 1px 4px #000; }`;
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: W, height: H } });
-const errors = [];
-page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
-await page.addInitScript({ content: fs.readFileSync(path.join(HERE, 'vclock.js'), 'utf8') });
-await page.goto(BASE, { waitUntil: 'networkidle', timeout: 120000 });
-await page.waitForTimeout(4000);
-
-// Trailer overlay (captions, title cards) + freeze CSS animations so every frame is deterministic.
-await page.addStyleTag({ content: `
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-  body.tr-title .cs { display: none !important; }
-  #tr-cap { position: fixed; left: 0; right: 0; bottom: 0; height: 104px; z-index: 9999; pointer-events: none;
-    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 26px;
-    background: linear-gradient(transparent, rgba(0,0,0,0.85) 55%); }
-  #tr-cap span { font: 600 25px/1.2 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.04em; color: #fff;
-    text-shadow: 0 0 18px rgba(94,242,255,0.55), 0 2px 4px #000; max-width: 92%; text-align: center; }
-  #tr-cap b { color: #5ef2ff; font-weight: 800; }
-  #tr-card { position: fixed; inset: 0; z-index: 9998; pointer-events: none; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; text-align: center; background: radial-gradient(ellipse at center, rgba(2,5,9,0.15), rgba(2,5,9,0.88) 75%); }
-  #tr-card.solid { background: radial-gradient(ellipse at center, rgba(2,5,9,0.86), rgba(2,5,9,0.97) 70%); }
-  #tr-card .t1 { font: 900 78px/1 'JetBrains Mono', monospace; letter-spacing: 0.16em; color: #fff; text-shadow: 0 0 34px rgba(94,242,255,0.6); }
-  #tr-card .t2 { font: 700 26px/1 'JetBrains Mono', monospace; letter-spacing: 0.5em; color: #5ef2ff; margin-top: 18px; }
-  #tr-card .t3 { font: 500 18px/1.5 'JetBrains Mono', monospace; letter-spacing: 0.06em; color: rgba(255,255,255,0.82); margin-top: 34px; }
-  #tr-card .t4 { font: 600 14px/1 'JetBrains Mono', monospace; letter-spacing: 0.3em; color: #ff8a3d; margin-top: 22px; }
-` });
-await page.evaluate(() => {
-  const cap = document.createElement('div'); cap.id = 'tr-cap'; cap.innerHTML = '<span></span>'; document.body.appendChild(cap);
-  const card = document.createElement('div'); card.id = 'tr-card'; card.style.opacity = '0'; document.body.appendChild(card);
-});
-
-const G = (fn, a) => page.evaluate(fn, a);
-const ease = (x) => Math.max(0, Math.min(1, x));
-
-// ---- Storyboard (seconds) ----
-const scenes = [
-  { id: 'title', dur: 5, cap: '',
-    enter: async () => { await G(() => document.body.classList.add('tr-title')); },
-    card: { t1: 'GLOBAL FIREFIGHT', t2: 'DRONE COMMAND', t3: 'Every active fire on Earth — live from NASA satellites.' },
-    frame: async (t) => G((t) => window.__game.getState().flyTo(28, -40 - t * 14, 2.9), t) },
-  { id: 'select', dur: 6.5, cap: 'Command <b>six real fire services</b> — their crews, drones and mobile carriers.',
-    enter: async () => { await G(() => document.body.classList.remove('tr-title')); await page.waitForTimeout(2500); },
-    frame: async (t, f) => { const order = ['1','2','3','4','5','6','2']; const i = Math.min(order.length - 1, Math.floor(t / 0.92)); if (f === 0 || Math.floor((t - 1 / FPS) / 0.92) !== i) await page.keyboard.press(order[i]); } },
-  { id: 'flyin', dur: 4.5, cap: '<b>Fort McMurray, 2016.</b> 88,000 residents in the fire’s path.',
-    enter: async () => { await G(() => { const s = window.__game.getState(); s.startScenario('fortmcmurray'); s.flyTo(57, -110, 2.2); s.setTimeScale(1); }); await page.waitForTimeout(1500); },
-    frame: async (t) => { if (t > 0.6) await G((k) => window.__game.getState().flyTo(55.2, -112.6, 2.2 - 0.82 * k), ease((t - 0.6) / 3.2)); } },
-  { id: 'dispatch', dur: 7, cap: 'Deploy carriers anywhere — <b>drone swarms launch</b> on great-circle arcs.',
-    enter: async () => { await G(() => { const s = window.__game.getState(); s.setTimeScale(30); s.select({ type: 'carrier', id: s.carriers[0].id }); }); },
-    frame: async (t, f) => {
-      if (f === 18) await G((remainingSec) => {
-        const s = window.__game.getState(); s.dispatch(s.carriers[0].id, s.fires[0].id);
-        // Pace the sortie so the swarm is ~0.5 km out when the split-view scene starts.
-        const d = window.__game.getState().drones[0];
-        const simNeeded = Math.max(0, d.distanceKm - 0.5) / (320 / 3600);
-        s.setTimeScale(simNeeded / remainingSec);
-      }, (7 * FPS - 18) / FPS);
-      if (f === 54) await G(() => { const s = window.__game.getState(); s.beginPlacingCarrier('USA'); });
-      if (f === 66) await G(() => { const s = window.__game.getState(); s.placeCarrierAt({ lat: 51.05, lon: -114.07 }); });
-      if (f === 80) await G(() => { const s = window.__game.getState(); const us = s.carriers.find((c) => c.country === 'USA'); s.dispatch(us.id, s.fires[2].id); });
-    } },
-  { id: 'split', dur: 8.5, cap: '<b>Split view:</b> open live feeds anywhere — the globe never stops.',
-    enter: async () => {
-      await G(() => { const s = window.__game.getState(); const c = s.carriers[0]; const f0 = s.fires[0];
-        s.setTimeScale(2); s.select(null);
-        s.openFeed({ lat: c.lat, lon: c.lon }, { carrierId: c.id, focus: 'carrier', label: 'FIRE INCENDIE Carrier — swarm launch' });
-        s.openFeed({ lat: f0.lat, lon: f0.lon }, { fireId: f0.id, vision: 'ir', focus: 'drone' });
-        const lead = window.__game.getState().drones.find((d) => d.targetFireId === f0.id && d.swarmIndex === 0);
-        const ir = window.__game.getState().feeds[1]; if (lead) window.__game.getState().setFeedFocus(ir.id, 'drone', lead.id);
-        s.flyTo(55.0, -112.6, 1.36); });
-      await page.waitForTimeout(5000);
-    },
-    frame: async (t, f) => {
-      if (f === 10) await G(() => { const s = window.__game.getState(); s.dispatch(s.carriers[0].id, s.fires[3].id); });
-      if (t > 4.2) await G(() => { const el = document.querySelector('#tr-cap span'); if (el) el.innerHTML = 'Carrier close-ups, <b>IR drone cams</b>, LIDAR — up to four feeds at once.'; });
-    } },
-  { id: 'pilot', dur: 9, cap: '<b>Take the stick.</b> Fly the drone, line up the drop.',
-    enter: async () => {
-      await G(() => { const s = window.__game.getState(); const d = s.drones.find((x) => x.state === 'onstation' || x.state === 'suppressing') ?? s.drones[0]; s.enterTactical(d.id); });
-      await page.waitForTimeout(5000);
-      await page.keyboard.down('w'); await page.keyboard.down('Shift');
-    },
-    frame: async (t, f) => {
-      if (f % 22 === 8 && t > 2) await page.keyboard.down(' ');
-      if (f % 22 === 12 && t > 2) await page.keyboard.up(' ');
-      if (f === Math.round(3.4 * FPS)) await G(() => { window.__game.getState().setVisionMode('ir'); document.querySelector('#tr-cap span').innerHTML = 'See through the smoke in <b>infrared white-hot</b>.'; });
-      if (f === Math.round(6.4 * FPS)) await G(() => { window.__game.getState().setVisionMode('lidar'); document.querySelector('#tr-cap span').innerHTML = 'Map canopy and terrain with <b>LIDAR</b>.'; });
-    },
-    exit: async () => { await page.keyboard.up(' '); await page.keyboard.up('w'); await page.keyboard.up('Shift'); } },
-  { id: 'payoff', dur: 6, cap: 'Every litre counts — <b>property saved, lives protected</b>, costs tracked live.',
-    enter: async () => { await G(() => { const s = window.__game.getState(); s.exitTactical(); s.setTimeScale(240); s.flyTo(55.0, -112.6, 1.36); }); await page.waitForTimeout(3000); } },
-  { id: 'debrief', dur: 4.5, cap: 'The <b>debrief</b>: the economics of every decision.',
-    enter: async () => { await G(() => window.__game.getState().endMission()); await page.waitForTimeout(1500); } },
-  { id: 'end', dur: 4.5, cap: '',
-    card: { t1: 'GLOBAL FIREFIGHT', t2: 'DRONE COMMAND', t3: 'Live NASA FIRMS & EONET data · 6 nations · 7 historic campaigns<br/>Real-world 3D globe · split-view live feeds · IR & LIDAR', t4: 'PLAY IN YOUR BROWSER' } },
-];
-
-await G(() => window.__startManual());
-let frame = 0;
-const t0 = Date.now();
-for (const sc of scenes) {
-  if (sc.enter) await sc.enter();
-  await G((sc) => {
-    const span = document.querySelector('#tr-cap span'); span.innerHTML = sc.cap || '';
-    document.getElementById('tr-cap').style.display = sc.cap ? 'flex' : 'none';
-    const card = document.getElementById('tr-card');
-    card.innerHTML = sc.card ? `<div class="t1">${sc.card.t1}</div><div class="t2">${sc.card.t2}</div><div class="t3">${sc.card.t3}</div>${sc.card.t4 ? `<div class="t4">${sc.card.t4}</div>` : ''}` : '';
-    card.style.opacity = sc.card ? '1' : '0';
-    card.classList.toggle('solid', sc.id === 'end');
-  }, { cap: sc.cap, card: sc.card, id: sc.id });
-  const n = Math.round(sc.dur * FPS);
-  for (let f = 0; f < n; f++) {
-    const t = f / FPS;
-    if (sc.frame) await sc.frame(t, f);
-    // fade captions/cards in and out over ~8 frames
-    const a = Math.min(1, f / 8, (n - 1 - f) / 8);
-    await G((a) => { document.getElementById('tr-cap').style.opacity = String(a); const c = document.getElementById('tr-card'); if (c.innerHTML) c.style.opacity = String(a); }, sc.id === 'end' || sc.id === 'title' ? Math.min(1, f / 10, sc.id === 'end' ? 1 : (n - 1 - f) / 10) : a);
-    await G(() => window.__step(1000 / 24));
-    await page.screenshot({ path: `${OUT}/f${String(frame).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 90 });
-    frame++;
+class Rig {
+  static async open({ w = 1280, h = 720, dpr = 1, tier = 'high' } = {}) {
+    const r = new Rig();
+    r.browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
+    r.page = await r.browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+    r.errors = [];
+    r.held = new Set();
+    r.heading = 0;
+    r.page.on('pageerror', (e) => r.errors.push(e.message));
+    await r.page.addInitScript(VCLOCK);
+    await r.page.addInitScript(`localStorage.setItem('gf-graphics','${tier}')`);
+    await r.page.goto(BASE, { waitUntil: 'load', timeout: 60000 });
+    await r.page.waitForFunction(() => window.__game?.getState().feed, null, { timeout: 60000 });
+    await r.page.addStyleTag({ content: STYLE });
+    return r;
   }
-  if (sc.exit) await sc.exit();
-  const st = await G(() => { const s = window.__game.getState(); return `mode=${s.mode} sim=${s.simTime.toFixed(0)} score=${(s.ledger.propertySavedUSD/1e9).toFixed(2)}B out=${s.fires.filter(f=>f.extinguished).length}/${s.fires.length} drones=${s.drones.map(d=>d.state[0]).join('')}`; });
-  console.log(`[${sc.id}] frames=${frame} ${((Date.now() - t0) / 1000).toFixed(0)}s | ${st}`);
+  run(fn, a) { return this.page.evaluate(fn, a); }
+  step(n = 1, ms = 1000 / FPS) {
+    return this.run(async ([n, ms]) => { for (let i = 0; i < n; i++) { window.__step(ms); await new Promise((r) => setTimeout(r, 0)); } }, [n, ms]);
+  }
+  async skip(n, ms = 50) {
+    await this.run(() => { window.__skip = true; });
+    await this.step(n, ms);
+    await this.run(() => { window.__skip = false; });
+  }
+  async hold(k, on) {
+    if (on === this.held.has(k)) return;
+    if (on) { this.held.add(k); await this.page.keyboard.down(k); } else { this.held.delete(k); await this.page.keyboard.up(k); }
+  }
+  async release() { for (const k of [...this.held]) await this.hold(k, false); }
+
+  /** Start a campaign with a sortie already over its biggest fire (or `pick`-th biggest) and take the stick. */
+  async tactical(id, pick = 0) {
+    await this.run(async ([id, pick]) => {
+      const G = window.__game;
+      G.getState().startScenario(id);
+      await new Promise((r) => setTimeout(r, 40));
+      const f = [...G.getState().fires].sort((a, b) => b.frp - a.frp)[pick];
+      G.getState().dispatchTo(f.id);
+      G.setState((s) => ({ drones: s.drones.map((d) => ({ ...d, t: 1, state: 'onstation' })) }));
+      G.getState().enterTactical(G.getState().drones[0].id);
+    }, [id, pick]);
+    await this.page.waitForFunction(() => window.__world && document.querySelector('.thud'), null, { timeout: 30000 });
+    await this.page.waitForTimeout(1500);
+    await this.run(() => window.__startManual());
+    await this.step(2);
+    await this.sight();
+  }
+  /** Pick the hottest stretch of the target's front to attack. */
+  async sight() {
+    this.mark = await this.run(() => {
+      const t = window.__telemetry.getState(), s = window.__game.getState(), { sim } = window.__world;
+      const id = s.drones.find((d) => d.id === s.tacticalDroneId)?.targetFireId, f = sim.fronts.find((q) => q.id === id) ?? sim.fronts[0];
+      let best = null, top = -1;
+      for (let i = 0; i < 480; i++) {
+        const a = i * 2.4, r = (f.radius * 1.3 * i) / 480, x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
+        const score = sim.massNear(x, z, 32).mass / (1 + Math.hypot(x - t.x, z - t.z) / 900);
+        if (score > top) [top, best] = [score, [x, z]];
+      }
+      return best;
+    });
+  }
+  state() {
+    return this.run((mark) => {
+      const t = window.__telemetry.getState(), s = window.__game.getState(), dx = mark[0] - t.x, dz = mark[1] - t.z;
+      const near = Math.hypot(dx, dz), brg = (Math.atan2(dx, -dz) * 180) / Math.PI - t.heading;
+      return { near, brg: ((brg + 540) % 360) - 180, heading: t.heading, alt: t.altitude, aim: t.aim, water: t.waterBearing, waterDist: t.waterDistance, scooping: t.scooping, drops: s.ledger.drops };
+    }, this.mark);
+  }
+  /** One control decision, through real key presses. Steers on where the nose will be shortly, so turns settle. */
+  async fly({ to = 'fire', alt = 95, drop = true, throttle = true } = {}) {
+    const t = await this.state();
+    const turn = ((t.heading - this.heading + 540) % 360) - 180;
+    this.heading = t.heading;
+    // Over the target: hold the line rather than circle it.
+    if (to === 'fire' && t.near < 70) to = 'ahead';
+    const err = (to === 'water' ? t.water : t.brg) - turn * 9, dead = this.held.has('a') || this.held.has('d') ? 2 : 7;
+    await this.hold('a', to !== 'ahead' && err < -dead);
+    await this.hold('d', to !== 'ahead' && err > dead);
+    await this.hold('w', throttle);
+    await this.hold('q', t.alt > alt + 5);
+    await this.hold('e', t.alt < alt - 6);
+    await this.hold(' ', drop && t.aim > 0.5);
+    return t;
+  }
+  /** Fly without drawing until `done(state)`. */
+  async until(done, opts, max = 700) {
+    for (let i = 0; i < max; i++) {
+      const t = await this.fly(opts);
+      if (done(t)) return;
+      await this.skip(1, 1000 / FPS);
+    }
+    throw new Error('pre-roll never reached its mark');
+  }
 }
-console.log('ERRORS:', errors.length ? '\n' + [...new Set(errors)].join('\n') : 'none');
-await browser.close();
+
+const pct = (x) => Math.max(0, Math.min(1, x));
+const ease = (x) => pct(x) ** 2 * (3 - 2 * pct(x));
+const globe = async (r, lat, lon, d) => r.run((c) => window.__game.setState({ cameraRequest: { lat: c[0], lon: c[1], distance: c[2], nonce: Math.random() } }), [lat, lon, d]);
+const sortie = (r, ids) => r.run((n) => { for (const f of [...window.__game.getState().fires].sort((a, b) => b.frp - a.frp).slice(0, n)) window.__game.getState().dispatchTo(f.id); }, ids);
+
+/** Opens the split view: an area feed, a thermal drone cam and a carrier close-up. */
+const split = async (r, id) => {
+  await r.run((id) => window.__game.getState().startScenario(id), id);
+  await r.page.waitForTimeout(800);
+  await r.run(() => {
+    const G = window.__game, s = G.getState(), c = s.carriers[0];
+    // Two fires far enough apart for a feed each.
+    const by = [...s.fires].sort((a, b) => b.frp - a.frp), far = (f) => Math.hypot(f.lat - by[0].lat, f.lon - by[0].lon), fs = [by[0], by.reduce((a, b) => (far(b) > far(a) ? b : a))];
+    s.dispatchTo(fs[0].id);
+    s.dispatchTo(fs[1].id);
+    G.setState((st) => ({ timeScale: 6, selection: null, drones: st.drones.map((d) => ({ ...d, t: 1, state: 'onstation' })) }));
+    G.getState().openFeed({ lat: fs[0].lat, lon: fs[0].lon }, { fireId: fs[0].id });
+    G.getState().openFeed({ lat: fs[1].lat, lon: fs[1].lon }, { fireId: fs[1].id, vision: 'ir' });
+    G.getState().openFeed({ lat: c.lat, lon: c.lon }, { carrierId: c.id, focus: 'carrier' });
+    const lead = G.getState().drones.find((d) => d.targetFireId === fs[0].id);
+    G.getState().setFeedFocus(G.getState().feeds[0].id, 'drone', lead.id);
+  });
+  await r.page.waitForTimeout(4000);
+  await r.run(() => window.__startManual());
+  await r.skip(40);
+};
+
+const SHOTS = {
+  title: {
+    dur: 4.5, card: ['GLOBAL FIREFIGHT', 'DRONE COMMAND', 'Seven historic wildfires. Six nations. You fly the drones.'], body: 'tr-title',
+    setup: async (r) => { await globe(r, 24, -96, 2.7); await r.page.waitForTimeout(3500); await r.run(() => window.__startManual()); },
+    frame: (r, t) => globe(r, 24, -96 - t * 5, 2.7),
+  },
+  front: {
+    dur: 5, cap: 'Every wildfire here spreads on <b>wind, slope and fuel</b>.', body: 'tr-clean',
+    setup: async (r) => { await r.tactical('paradise'); await r.page.keyboard.press('c'); await r.until((t) => t.near < 400, { drop: false, alt: 80 }); },
+    frame: (r) => r.fly({ drop: false, alt: 80, to: 'ahead', throttle: false }),
+  },
+  select: {
+    dur: 5, cap: 'Command <b>six fire services</b>, each with its own drone and carrier.',
+    setup: async (r) => { await r.page.waitForTimeout(3000); await r.run(() => window.__startManual()); },
+    frame: async (r, t, f) => { if (f % 20 === 0) await r.page.keyboard.press(String((Math.floor(f / 20) % 6) + 1)); },
+  },
+  dispatch: {
+    dur: 5.5, cap: 'Click a fire. <b>Drones launch</b> from the nearest carrier.',
+    setup: async (r) => {
+      await r.run(() => window.__game.getState().startScenario('blacksummer'));
+      await globe(r, -35.8, 150.2, 1.42);
+      await r.page.waitForTimeout(4500);
+      await r.run(() => { window.__startManual(); window.__game.setState({ timeScale: 90 }); });
+    },
+    frame: async (r, t, f) => { if (f === 14) await sortie(r, 1); if (f === 34) await sortie(r, 2); if (f === 54) await sortie(r, 3); await globe(r, -35.9 - 0.3 * ease(t / 5), 150.0 - 0.6 * ease(t / 5), 1.42 - 0.3 * ease(t / 5)); },
+  },
+  split: {
+    dur: 6, cap: 'Watch <b>up to four live feeds</b> while the globe keeps running.', tier: 'medium',
+    setup: async (r) => { await split(r, 'blacksummer'); },
+  },
+  pilot: {
+    dur: 9, cap: '<b>Take the stick.</b> Put the ring on the flames, then drop.', body: 'tr-top',
+    setup: async (r) => { await r.tactical('paradise'); await r.until((t) => t.near < 340, { alt: 95 }); },
+    frame: (r) => r.fly({ alt: 95 }),
+  },
+  night: {
+    dur: 5, cap: 'Lead a <b>swarm</b> through the night over Chongqing.', body: 'tr-clean',
+    setup: async (r) => { await r.tactical('chongqing'); await r.until((t) => t.near < 330, { drop: false, alt: 100 }); },
+    frame: (r) => r.fly({ alt: 95 }),
+  },
+  scoop: {
+    dur: 5, cap: 'Tank empty? <b>Skim the river.</b>', body: 'tr-top',
+    setup: async (r) => {
+      await r.tactical('paradise');
+      await r.run(() => window.__game.setState((s) => ({ drones: s.drones.map((d) => ({ ...d, payloadLitres: 0 })) })));
+      await r.until((t) => t.waterDist < 120, { to: 'water', alt: 20, drop: false });
+    },
+    frame: async (r) => { const t = await r.state(); await r.fly({ to: t.waterDist > 30 ? 'water' : 'ahead', alt: 9, drop: false, throttle: t.waterDist > 45 }); },
+  },
+  thermal: {
+    dur: 3.5, cap: '<b>Thermal</b> sees people through the smoke.', body: 'tr-top',
+    setup: async (r) => { await r.tactical('saxon'); await r.run(() => window.__game.getState().setVisionMode('ir')); await r.until((t) => t.near < 300, { drop: false, alt: 90 }); },
+    frame: (r) => r.fly({ alt: 90 }),
+  },
+  lidar: {
+    dur: 3.5, cap: '<b>LIDAR</b> maps the ground under the canopy.', body: 'tr-top',
+    setup: async (r) => { await r.tactical('lahaina'); await r.run(() => window.__game.getState().setVisionMode('lidar')); await r.until((t) => t.near < 420, { drop: false, alt: 110 }); },
+    frame: (r) => r.fly({ alt: 95, drop: false }),
+  },
+  out: {
+    dur: 6.5, cap: 'Then watch it <b>go out</b>.', body: 'tr-top',
+    setup: async (r) => {
+      await r.tactical('blacksummer');
+      // Late in the fight: one more good drop puts this fire out.
+      await r.run(() => window.__game.setState((s) => { const d = s.drones.find((x) => x.id === s.tacticalDroneId); return { fires: s.fires.map((f) => (f.id === d.targetFireId ? { ...f, frp: f.initialFrp * 0.11 } : f)) }; }));
+      await r.skip(60);
+      await r.sight();
+      await r.until((t) => t.near < 190, { alt: 90, drop: false });
+    },
+    frame: (r) => r.fly({ alt: 90 }),
+  },
+  debrief: {
+    dur: 4, cap: 'Scored on <b>property and lives saved</b>, less what it cost.',
+    setup: async (r) => {
+      await r.run(() => {
+        const G = window.__game;
+        G.getState().startScenario('fortmcmurray');
+        // Play the campaign out on the store: send drones to the nearest fire until it is won.
+        for (let i = 0; i < 4000 && G.getState().mode === 'rts'; i++) {
+          if (i % 15 === 0) for (const f of G.getState().fires) if (!f.extinguished && G.getState().dispatchTo(f.id)) break;
+          G.getState().tick(0.1);
+        }
+      });
+      await r.page.waitForTimeout(3000);
+      await r.run(() => window.__startManual());
+    },
+  },
+  end: {
+    dur: 4.5, card: ['GLOBAL FIREFIGHT', 'DRONE COMMAND', 'Play free in your browser.'], body: 'tr-clean',
+    setup: async (r) => { await r.tactical('lahaina', 1); await r.page.keyboard.press('c'); await r.until((t) => t.near < 420, { drop: false, alt: 90 }); },
+    frame: (r) => r.fly({ drop: false, alt: 90, to: 'ahead', throttle: false }),
+  },
+};
+
+/** Stills at twice the pixel density: [setup, frames to draw before the shutter, tier]. */
+const STILLS = {
+  '01-campaign-menu': [async (r) => { await r.page.waitForTimeout(3500); await r.run(() => window.__startManual()); }, 3],
+  '02-global-rts-freeplay': [async (r) => { await r.run(() => window.__game.getState().startFreePlay()); await globe(r, 18, 12, 2.5); await r.page.waitForTimeout(5000); await r.run(() => window.__startManual()); }, 3],
+  '03-rts-dispatch': [async (r) => { await r.run(() => window.__game.getState().startScenario('blacksummer')); await globe(r, -36.3, 149.2, 1.2); await r.page.waitForTimeout(4500); await sortie(r, 4); await r.run(() => { window.__game.setState((s) => ({ drones: s.drones.map((d) => ({ ...d, t: 0.6 })) })); window.__startManual(); }); }, 3],
+  '04-tactical-standard': [async (r) => { await r.tactical('paradise'); await r.until((t) => t.near < 400, { drop: false, alt: 95 }); }, 5],
+  '05-tactical-drop': [async (r) => { await r.tactical('blacksummer'); await r.until((t) => t.drops > 0, { alt: 95 }); await r.skip(26, 1000 / FPS); }, 4],
+  '06-tactical-ir-white-hot': [async (r) => { await r.tactical('saxon'); await r.run(() => window.__game.getState().setVisionMode('ir')); await r.until((t) => t.near < 230, { drop: false, alt: 90 }); }, 5],
+  '07-tactical-lidar': [async (r) => { await r.tactical('lahaina'); await r.run(() => window.__game.getState().setVisionMode('lidar')); await r.until((t) => t.near < 330, { drop: false, alt: 100 }); }, 5],
+  '08-mission-debrief': [SHOTS.debrief.setup, 60],
+  '09-split-view-feeds': [(r) => split(r, 'blacksummer'), 6],
+  '10-night-swarm': [async (r) => { await r.tactical('chongqing'); await r.until((t) => t.near < 300, { drop: false, alt: 100 }); }, 5],
+  '11-river-scoop': [async (r) => { await SHOTS.scoop.setup(r); for (let i = 0; i < 300 && !(await r.state()).scooping; i++) { await SHOTS.scoop.frame(r); await r.skip(1, 1000 / FPS); } await r.skip(14, 1000 / FPS); }, 5],
+};
+
+async function record(id) {
+  const shot = SHOTS[id], dir = path.join(HERE, 'frames', id), n = Math.round(shot.dur * FPS), t0 = Date.now();
+  fs.mkdirSync(dir, { recursive: true });
+  const r = await Rig.open({ tier: shot.tier });
+  if (shot.body) await r.run((c) => document.body.classList.add(c), shot.body);
+  await shot.setup(r);
+  await r.run(({ cap, card }) => {
+    const c = document.createElement('div');
+    c.id = card ? 'tr-card' : 'tr-cap';
+    c.innerHTML = card ? card.map((t, i) => `<div class="t${i + 1}">${t}</div>`).join('') : `<span>${cap}</span>`;
+    document.body.appendChild(c);
+  }, shot);
+  for (let f = 0; f < n; f++) {
+    await shot.frame?.(r, f / FPS, f);
+    await r.run((a) => { document.querySelector('#tr-cap, #tr-card').style.opacity = a; }, id === 'end' ? pct(f / 10) : pct(Math.min(f / 9, (n - 1 - f) / 9)));
+    await r.step();
+    await r.page.screenshot({ path: path.join(dir, `f${String(f).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 93 });
+  }
+  console.log(`${id}: ${n} frames, ${((Date.now() - t0) / 1000).toFixed(0)} s${r.errors.length ? ` ERRORS ${r.errors[0]}` : ''}`);
+  await r.browser.close();
+}
+
+async function still(id) {
+  const [setup, frames, tier] = STILLS[id], dir = path.join(HERE, 'frames', 'stills');
+  fs.mkdirSync(dir, { recursive: true });
+  const r = await Rig.open({ w: 1600, h: 900, dpr: 2, tier });
+  await setup(r);
+  await r.release();
+  await r.step(frames);
+  await r.page.screenshot({ path: path.join(dir, `${id}.png`) });
+  console.log(`${id}${r.errors.length ? ` ERRORS ${r.errors[0]}` : ''}`);
+  await r.browser.close();
+}
+
+const ids = process.argv.slice(2);
+for (const id of ids.length ? ids : [...Object.keys(SHOTS), ...Object.keys(STILLS)]) await (SHOTS[id] ? record(id) : still(id));
