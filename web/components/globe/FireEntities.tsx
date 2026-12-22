@@ -1,8 +1,8 @@
 'use client';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import { Color, Group, Mesh } from 'three';
+import { AdditiveBlending, Group, PlaneGeometry, ShaderMaterial } from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { latLonToVector3, surfaceFrame } from '@/lib/geo/wgs84';
 import { intensity, type Fire } from '@/lib/engine/fire';
@@ -12,15 +12,55 @@ import { useGlobeTiles } from '@/lib/tiles/TilesContext';
 import { SurfaceTracker } from '@/lib/tiles/surface';
 import { FLEETS } from '@/lib/config/fleets';
 import { threateningFire } from '@/lib/engine/objectives';
+import { noiseTexture2D } from '@/lib/render/noise';
+
+/** A plume that stands on the surface and leans with it, over a soft glow; it stays legible looking straight down. */
+const FLAME_VERT = /* glsl */ `
+varying vec2 vP;
+varying float vLean;
+uniform float uSize;
+void main() {
+  vec4 base = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  vec3 up = (modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+  float unit = length(up);
+  vec2 lean = up.xy / unit;
+  vLean = length(lean);
+  vec2 y = vLean > 0.02 ? lean / vLean : vec2(0.0, 1.0);
+  vP = position.xy;
+  base.xy += (vec2(y.y, -y.x) * position.x + y * position.y) * uSize * unit;
+  gl_Position = projectionMatrix * base;
+  // Sort as if held above the ground, so the globe never slices through it.
+  vec4 lifted = projectionMatrix * vec4(base.xy, base.z + uSize * unit * 1.5, 1.0);
+  gl_Position.z = lifted.z / lifted.w * gl_Position.w;
+}`;
+const FLAME_FRAG = /* glsl */ `
+varying vec2 vP;
+varying float vLean;
+uniform sampler2D uNoise;
+uniform float uTime, uSeed, uHeat;
+void main() {
+  float r = length(vP);
+  if (r > 1.0) discard;
+  float n = texture2D(uNoise, vP * 0.21 + vec2(uSeed, uSeed * 0.7 - uTime * 0.16)).b * 0.6 + texture2D(uNoise, vP * 0.47 + vec2(-uSeed, uSeed - uTime * 0.31)).r * 0.4;
+  // Taller and thinner toward the tip the more it is seen from the side.
+  vec2 q = vP;
+  q.x *= 1.0 + vLean * max(q.y, 0.0) * 1.7;
+  q.y = q.y > 0.0 ? q.y * mix(1.0, 0.62, vLean) : q.y * mix(1.0, 1.9, vLean);
+  float body = smoothstep(0.0, 0.42, 0.5 - length(q) * 1.15 + (n - 0.5) * 0.75);
+  float glow = exp(-r * r * 5.0) * (1.0 - r);
+  vec3 c = mix(vec3(1.0, 0.13, 0.015), vec3(1.0, 0.52, 0.10), body);
+  c = mix(c, vec3(1.0, 0.86, 0.52), smoothstep(0.72, 1.0, body * (0.7 + uHeat * 0.35)));
+  float beat = 0.88 + 0.12 * sin(uTime * (3.0 + uHeat * 4.0) + uSeed * 40.0);
+  gl_FragColor = vec4((c * body * (0.75 + uHeat * 0.75) + vec3(1.0, 0.2, 0.03) * glow * (0.22 + uHeat * 0.3)) * beat, 1.0);
+}`;
+const FLAME_QUAD = new PlaneGeometry(2, 2);
 
 /**
- * Engaged fires (scenario presets or promoted hotspots): pulsing emissive
- * flame column + dynamic point light scaled by FRP, plus a hover/selection
- * label and containment ring.
+ * Engaged fires (scenario presets or promoted hotspots): a burning plume scaled
+ * by FRP, plus a hover/selection label and containment ring.
  */
 function FireEntity({ fire }: { fire: Fire }) {
   const group = useRef<Group>(null);
-  const core = useRef<Mesh>(null);
   const label = useRef<HTMLDivElement>(null);
   const tiles = useGlobeTiles();
   const tracker = useMemo(() => new SurfaceTracker(), []);
@@ -38,7 +78,19 @@ function FireEntity({ fire }: { fire: Fire }) {
   }, [fire.lat, fire.lon]);
 
   const inten = intensity(fire);
-  const color = useMemo(() => new Color().setHSL(0.06 - inten * 0.04, 1, 0.45 + inten * 0.15), [inten]);
+  const flame = useMemo(
+    () =>
+      new ShaderMaterial({
+        vertexShader: FLAME_VERT,
+        fragmentShader: FLAME_FRAG,
+        uniforms: { uNoise: { value: noiseTexture2D() }, uTime: { value: 0 }, uSeed: { value: (fire.lat * 7.31 + fire.lon * 3.17) % 1 }, uHeat: { value: 0 }, uSize: { value: 1 } },
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+      }),
+    [fire.lat, fire.lon],
+  );
+  useEffect(() => () => flame.dispose(), [flame]);
 
   useFrame(({ clock, camera }) => {
     if (group.current) {
@@ -50,9 +102,9 @@ function FireEntity({ fire }: { fire: Fire }) {
       group.current.visible = facing > -0.05;
       if (label.current) label.current.style.opacity = facing > 0.08 ? '1' : '0';
     }
-    if (!core.current) return;
-    const p = fire.extinguished ? 0.2 : 0.9 + 0.25 * Math.sin(clock.elapsedTime * (2 + inten * 4));
-    core.current.scale.set(p, 0.6 + inten * 2.4 * p, p);
+    flame.uniforms.uTime.value = clock.elapsedTime;
+    flame.uniforms.uHeat.value = inten;
+    flame.uniforms.uSize.value = 1.8 + inten * 3.2;
   });
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
@@ -61,20 +113,11 @@ function FireEntity({ fire }: { fire: Fire }) {
     clickFire(fire.id);
   };
 
-  const scale = 0.001;
   const showLabel = selected || hovered || fire.source === 'scenario';
   return (
     <group ref={group} position={position} quaternion={quaternion}>
-      {!fire.extinguished && (
-        <>
-          <mesh ref={core} position={[0, 0.5, 0]} onClick={onClick} onPointerOver={() => useGame.getState().setHoverFire(fire.id)} onPointerOut={() => useGame.getState().setHoverFire(null)}>
-            <coneGeometry args={[0.55, 1.6, 8]} />
-            <meshBasicMaterial color={color} transparent opacity={0.9} toneMapped={false} />
-          </mesh>
-          <pointLight color={color} intensity={0.002 + inten * 0.01} distance={0.03 / scale} decay={2} position={[0, 1.2, 0]} />
-        </>
-      )}
-      {/* Fixed-size invisible click target: the cone and ring shrink as the fire is knocked down, just when players click again. */}
+      {!fire.extinguished && <mesh geometry={FLAME_QUAD} material={flame} frustumCulled={false} raycast={() => null} renderOrder={5} />}
+      {/* Fixed-size invisible click target: the flame and ring shrink as the fire is knocked down, just when players click again. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} onClick={onClick} onPointerOver={() => useGame.getState().setHoverFire(fire.id)} onPointerOut={() => useGame.getState().setHoverFire(null)}>
         <circleGeometry args={[2.4, 24]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />

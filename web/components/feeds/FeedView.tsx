@@ -85,7 +85,6 @@ function FeedDrone({ drone, fires, rangeKm, vision }: { drone: DroneUnit; fires:
       <group ref={body} scale={9}>
         <DroneModel country={drone.country} vision={vision} />
       </group>
-      {vision !== 'lidar' && <pointLight color={vision === 'ir' ? '#ffffff' : FLEETS[drone.country].drone.livery.accent} intensity={400} distance={160} />}
     </group>
   );
 }
@@ -106,7 +105,6 @@ function FeedCarrier({ carrier, vision }: { carrier: CarrierVehicle; vision: Vis
           <DroneModel country={carrier.country} vision={vision} spin={false} />
         </group>
       ))}
-      {vision !== 'lidar' && <pointLight position={[0, 30, 0]} color={vision === 'ir' ? '#ffffff' : FLEETS[carrier.country].carrier.livery.accent} intensity={2500} distance={140} />}
     </group>
   );
 }
