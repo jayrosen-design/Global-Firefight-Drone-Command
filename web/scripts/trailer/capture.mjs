@@ -137,7 +137,7 @@ const split = async (r, id) => {
     const by = [...s.fires].sort((a, b) => b.frp - a.frp), far = (f) => Math.hypot(f.lat - by[0].lat, f.lon - by[0].lon), fs = [by[0], by.reduce((a, b) => (far(b) > far(a) ? b : a))];
     s.dispatchTo(fs[0].id);
     s.dispatchTo(fs[1].id);
-    G.setState((st) => ({ timeScale: 6, selection: null, drones: st.drones.map((d) => ({ ...d, t: 1, state: 'onstation' })) }));
+    G.setState((st) => ({ timeScale: 0.1, selection: null, drones: st.drones.map((d) => ({ ...d, t: 1, state: 'onstation' })) }));
     G.getState().openFeed({ lat: fs[0].lat, lon: fs[0].lon }, { fireId: fs[0].id });
     G.getState().openFeed({ lat: fs[1].lat, lon: fs[1].lon }, { fireId: fs[1].id, vision: 'ir' });
     G.getState().openFeed({ lat: c.lat, lon: c.lon }, { carrierId: c.id, focus: 'carrier' });
@@ -145,7 +145,7 @@ const split = async (r, id) => {
     G.getState().setFeedFocus(G.getState().feeds[0].id, 'drone', lead.id);
   });
   await r.page.waitForTimeout(4000);
-  await r.run(() => window.__startManual());
+  await r.run(() => { window.__startManual(); window.__game.setState({ timeScale: 3 }); });
   await r.skip(40);
 };
 
@@ -269,7 +269,7 @@ async function record(id) {
     c.id = card ? 'tr-card' : 'tr-cap';
     c.innerHTML = card ? card.map((t, i) => `<div class="t${i + 1}">${t}</div>`).join('') : `<span>${cap}</span>`;
     document.body.appendChild(c);
-  }, shot);
+  }, { cap: shot.cap, card: shot.card });
   for (let f = 0; f < n; f++) {
     await shot.frame?.(r, f / FPS, f);
     await r.run((a) => { document.querySelector('#tr-cap, #tr-card').style.opacity = a; }, id === 'end' ? pct(f / 10) : pct(Math.min(f / 9, (n - 1 - f) / 9)));

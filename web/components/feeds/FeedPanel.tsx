@@ -44,7 +44,7 @@ function FeedWindow({ feed, slot }: { feed: LiveFeed; slot: number }) {
   const nearestFire = fires.filter((f) => !f.extinguished && haversineKm(f, feed) < FEED_RANGE_KM).sort((a, b) => haversineKm(a, feed) - haversineKm(b, feed))[0];
   const VISIONS: [VisionMode, string][] = [['standard', 'STD'], ['ir', 'IR'], ['lidar', 'LIDAR']];
   return (
-    <section className={`feed glass ${active ? 'feed--active' : ''}`} aria-label={`Live feed ${slot}: ${feed.label}`}>
+    <section data-focus={feed.focus} className={`feed glass ${active ? 'feed--active' : ''}`} aria-label={`Live feed ${slot}: ${feed.label}`}>
       <header className="feed__head">
         <span className="feed__slot">FEED {slot}</span>
         <span className="feed__title" title={feed.label}>{feedCarrier && <Flag code={feedCarrier.country} h={11} />} {feed.label}</span>

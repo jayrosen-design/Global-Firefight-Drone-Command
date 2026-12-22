@@ -217,11 +217,15 @@ select.btn { appearance: none; }
 :root { --feeds-w: clamp(380px, 34vw, 640px); }
 .globe-area { position: absolute; top: 0; bottom: 0; left: 0; right: 0; transition: right .25s ease; }
 .globe-area--split { right: var(--feeds-w); }
+/* Beside live feeds the log would sit on top of the fires; the feeds and toasts already say what it says. */
+@media (max-width: 1799px) { .globe-area--split .comms { display: none; } }
 .globe-area--split::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; background: linear-gradient(transparent, rgba(94,242,255,0.45), transparent); pointer-events: none; }
 .feeds { position: absolute; z-index: 25; top: 96px; bottom: 12px; right: 12px; width: calc(var(--feeds-w) - 24px); display: flex; flex-direction: column; gap: 8px; animation: feedsIn .25s ease-out; }
 @keyframes feedsIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 .feeds__bar { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
 .feeds__bar .stat__sub { flex: 1; }
+/* The drone cam is a close-up: map labels would cover the aircraft. */
+.feed[data-focus='drone'] .hud-label { display: none; }
 .feeds__list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; transition: box-shadow .3s; }
 .feed--active { box-shadow: 0 0 0 1px var(--cyan), 0 0 24px rgba(94,242,255,0.35); }

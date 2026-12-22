@@ -24,8 +24,8 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
 
   return (
     <footer className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex items-end gap-2 p-3">
-      {/* Selected unit */}
-      <div className={`glass px-4 py-3 ${compact ? 'min-w-[300px] max-w-[360px]' : 'min-w-[340px] max-w-[460px]'}`}>
+      {/* Selected unit (beside live feeds, only once something is selected: the globe needs the room) */}
+      <div className={`glass px-4 py-3 ${compact ? `w-[340px] shrink-0 ${carrier || fire || drone ? '' : 'hidden'}` : 'min-w-[340px] max-w-[460px]'}`}>
         {carrier && (() => {
           const f = FLEETS[carrier.country];
           return (
@@ -132,7 +132,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
             <button className="btn btn--xs" onClick={() => st().backToMenu()}>MENU</button>
           </div>
         </div>
-        <div className={`mt-2 grid grid-cols-3 gap-1 ${compact ? '' : 'xl:grid-cols-6'}`}>
+        <div className={`mt-2 grid gap-1 ${compact ? 'grid-cols-6' : 'grid-cols-3 xl:grid-cols-6'}`}>
           {COUNTRY_CODES.map((c) => {
             const f = FLEETS[c];
             const owned = carriers.filter((x) => x.country === c);
@@ -145,8 +145,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
                 title={`${f.carrier.model} — click, then click the globe to deploy`}
               >
                 <div className="fleet__flag"><Flag code={c} h={16} /></div>
-                <div className="fleet__name">{f.drone.model}</div>
-                <div className="fleet__meta">{f.agency} · {owned.length} deployed</div>
+                {compact ? <div className="fleet__meta">{c} · {owned.length}</div> : <><div className="fleet__name">{f.drone.model}</div><div className="fleet__meta">{f.agency} · {owned.length} deployed</div></>}
               </button>
             );
           })}

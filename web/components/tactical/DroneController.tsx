@@ -91,7 +91,7 @@ export function DroneController({
   const flight = useRef<FlightState | null>(null);
   const rig = useMemo(
     () => ({
-      cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0,
+      cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0, side: 0,
       dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, ground: 0, waited: 0, hero: 0, out: null as Set<string> | null,
     }),
     // A new world means a new place: start the run-in again.
@@ -453,19 +453,29 @@ function nearestRefill(world: World, s: FlightState, pad: { x: number; z: number
   return { bearing: (-Math.atan2(Math.sin(a), Math.cos(a)) * 180) / Math.PI, distance: Math.hypot(tx - s.x, tz - s.z) };
 }
 
-interface CameraRig { cam: Vector3; look: Vector3; fwd: Vector3; tmp: Vector3; trauma: number; orbit: number }
+interface CameraRig { cam: Vector3; look: Vector3; fwd: Vector3; tmp: Vector3; trauma: number; orbit: number; side: number }
 
 function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState, o: { mode: CameraMode; speed: number; heat: number; time: number; dt: number; ground: (x: number, z: number) => number; real: boolean; front?: { x: number; z: number }; impact: { x: number; y: number; z: number } }) {
   const { fwd } = rig, back = o.real ? 60 : 44;
   let stiff = 5.2, fov = 63 + Math.min(1.8, o.speed) * 7;
+  if (o.mode !== 'cinema') {
+    rig.side = s.yaw + Math.PI;
+    rig.orbit = 0;
+  }
   if (o.mode === 'chase') {
     // Swings wide in turns and drops back under boost, so speed reads.
     const swing = -s.yawRate * 7;
     rig.tmp.set(s.x - fwd.x * back * (1 + o.speed * 0.1) - fwd.z * swing, s.y + back * 0.36, s.z - fwd.z * back * (1 + o.speed * 0.1) + fwd.x * swing);
   } else if (o.mode === 'cinema') {
-    rig.orbit += o.dt * 0.14;
-    const a = s.yaw + Math.PI + Math.sin(rig.orbit) * 1.9;
-    rig.tmp.set(s.x + Math.sin(a) * back * 0.95, s.y + back * (0.12 + 0.2 * Math.sin(rig.orbit * 0.7)), s.z + Math.cos(a) * back * 0.95);
+    // Sways around the drone on the side away from the fire, so the front always fills the background.
+    rig.orbit += o.dt * 0.3;
+    const dx = o.front ? s.x - o.front.x : 0, dz = o.front ? s.z - o.front.z : 0;
+    if (Math.hypot(dx, dz) > 120) {
+      const turn = Math.atan2(dx, dz) - rig.side;
+      rig.side += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-1.2 * o.dt));
+    }
+    const a = rig.side + Math.sin(rig.orbit) * 0.75;
+    rig.tmp.set(s.x + Math.sin(a) * back * 0.95, s.y + back * (0.2 + 0.12 * Math.sin(rig.orbit * 0.7)), s.z + Math.cos(a) * back * 0.95);
     fov = 44;
     stiff = 3;
   } else {

@@ -33,10 +33,10 @@ export function TopBar() {
       </div>
       <div className="glass flex flex-1 items-center gap-6 px-5 py-2 overflow-x-auto">
         <Stat label="NET SCORE" value={fmtUSD(score)} tone={score >= 0 ? 'good' : 'bad'} big />
+        <Stat label="BUDGET REMAINING" value={fmtUSD(remaining)} tone={remaining > budget * 0.25 ? 'neutral' : 'bad'} sub={`of ${fmtUSD(budget)}`} />
         <Stat label="PROPERTY SAVED" value={fmtUSD(ledger.propertySavedUSD)} tone="good" />
         <Stat label="LIVES SAVED BONUS" value={fmtUSD(livesSavedBonus(ledger))} tone="good" sub={`${ledger.civiliansRescued} rescued · ${ledger.populationProtected.toLocaleString()} protected`} />
         <Stat label="SUPPRESSION COST" value={fmtUSD(cost)} tone="bad" />
-        <Stat label="BUDGET REMAINING" value={fmtUSD(remaining)} tone={remaining > budget * 0.25 ? 'neutral' : 'bad'} sub={`of ${fmtUSD(budget)}`} />
       </div>
       <div className="glass flex items-center gap-3 px-4 py-2">
         <div className="text-right">

@@ -69,7 +69,7 @@ const CHAPTERS = [
     n: '02',
     title: 'Read the globe',
     img: '02-global-rts-freeplay.webp',
-    imgLabel: 'Global RTS view — live FIRMS hotspots, EONET named events, six staged carriers',
+    imgLabel: 'Global RTS view — fire hotspots, named events and six staged carriers',
     body: (
       <>
         <p>The Global Command View is a WGS84 Earth streaming real fire data. Every glowing point is a <b>NASA FIRMS</b> satellite hotspot sized and coloured by Fire Radiative Power; pulsing beacons mark named crises from <b>NASA EONET</b>. With a Google or Cesium ion key the globe streams Google Photorealistic 3D Tiles — the same map stack as God’s Eye View.</p>
@@ -84,7 +84,7 @@ const CHAPTERS = [
     n: '03',
     title: 'Deploy carriers, dispatch swarms',
     clip: 'clip-dispatch',
-    clipLabel: 'A US carrier deployed at Calgary sends a drone on a long great-circle arc to Fort McMurray',
+    clipLabel: 'Black Summer — one click per fire sends drones out from the nearest carrier',
     body: (
       <>
         <p>Click a fire: drones launch from the nearest carrier that can reach it, fly great-circle arcs with real flight times, orbit on arrival and make coordinated drops — then return to rearm. Click again to send more until it&rsquo;s out; every drop holds the fire from spreading. Deploy forward carriers anywhere from the fleet panel, or order a carrier to <b>MOVE</b>.</p>
@@ -99,7 +99,7 @@ const CHAPTERS = [
     n: '04',
     title: 'Split view: watch every front',
     clip: 'clip-split',
-    clipLabel: 'Live feeds — carrier launch close-up and an IR drone cam over the fire, beside the live globe',
+    clipLabel: 'Three live feeds — a drone cam, a thermal overview and the carrier — beside the running globe',
     body: (
       <>
         <p>Click anywhere on the globe to open a <b>live feed</b> beside it — up to four at once — while the globe keeps running the game. Each feed renders that location in 3D with its fires, structures, carriers and drones.</p>
@@ -114,11 +114,14 @@ const CHAPTERS = [
     n: '05',
     title: 'Take the stick',
     clip: 'clip-pilot',
-    clipLabel: 'Tactical drone view — manual flight and drops in standard, IR white-hot and LIDAR',
+    clipLabel: 'Tactical drone view — a drop run, then thermal and LIDAR',
     body: (
       <>
-        <p>Drop into the third-person <b>Tactical Drone View</b> and fly the run yourself. The reticle predicts where your payload will land; it turns gold when the drop window is on a fire. Switch to <b>IR white-hot</b> to find personnel through smoke, or <b>LIDAR</b> to read canopy and terrain.</p>
+        <p>Drop into the third-person <b>Tactical Drone View</b> and fly the run yourself. The fire front spreads with the wind, uphill and through fuel, and every drop puts out the ground it lands on. The ring shows where your load will land; it turns gold over flames. Switch to <b>thermal</b> to find people through smoke, or <b>LIDAR</b> to read the terrain.</p>
         <ul>
+          <li>Consecutive solid hits build a <b>streak</b> that makes each drop up to 40% stronger. A miss resets it.</li>
+          <li>Tank empty? Skim the river to refill, or hover over your carrier on real-world maps.</li>
+          <li>When a fire goes out, press <b>N</b> to go straight to the next one.</li>
           <li>Hover low over survivors and hold <b>R</b> to extract them — each one is worth $10M in the Lives Saved bonus.</li>
         </ul>
       </>
@@ -148,9 +151,13 @@ const CONTROLS: [string, string, string][] = [
   ['Globe', 'Fleet panel → click globe', 'Deploy a forward carrier'],
   ['Drone', 'W / S · A / D', 'Throttle · yaw'],
   ['Drone', 'Q / E · Shift', 'Altitude · boost'],
-  ['Drone', 'Space', 'Drop suppressant'],
+  ['Drone', 'Space', 'Drop suppressant when the ring is on the flames'],
+  ['Drone', 'Fly low over the river', 'Refill the tank (over your carrier on real-world maps)'],
   ['Drone', 'Hold R (low, near survivor)', 'Extract a civilian'],
-  ['Drone', 'V · Esc', 'Cycle STD / IR / LIDAR · back to globe'],
+  ['Drone', 'N', 'Next fire, once this one is out'],
+  ['Drone', 'V · C', 'Change sensor · change camera'],
+  ['Drone', 'P · M · H', 'Pause · sound · show or hide the controls'],
+  ['Drone', 'Esc', 'Back to the globe'],
 ];
 
 export default function LandingPage() {
@@ -192,9 +199,9 @@ export default function LandingPage() {
               <source src="/media/trailer.webm" type="video/webm" />
               <source src="/media/trailer.mp4" type="video/mp4" />
             </video>
-            <span className="lp-frame__tag">● GAMEPLAY TRAILER · 0:55</span>
+            <span className="lp-frame__tag">● GAMEPLAY TRAILER · 1:07</span>
           </div>
-          <figcaption>Captured from a play session of the Fort McMurray campaign. No sound.</figcaption>
+          <figcaption>Scripted play, recorded from the running game. No sound.</figcaption>
         </figure>
       </section>
 
@@ -231,9 +238,9 @@ export default function LandingPage() {
         ))}
         <div className="lp-gallery">
           {[
-            ['09-split-view-feeds.webp', 'Split view: carrier launch + IR drone cam'],
-            ['06-tactical-ir-white-hot.webp', 'IR white-hot: personnel detected through smoke'],
-            ['07-tactical-lidar.webp', 'LIDAR point cloud: canopy pathways'],
+            ['09-split-view-feeds.webp', 'Split view: drone cam, thermal and carrier feeds'],
+            ['06-tactical-ir-white-hot.webp', 'Thermal: heat and people through the smoke'],
+            ['07-tactical-lidar.webp', 'LIDAR: terrain and canopy as a point cloud'],
             ['08-mission-debrief.webp', 'Debrief ledger and grade'],
           ].map(([src, alt]) => (
             <figure key={src}>
@@ -331,7 +338,7 @@ export default function LandingPage() {
 
       <footer className="lp-footer">
         <span>Global Firefight: Drone Command · NDIA Hackathon project</span>
-        <span>Fire data: NASA FIRMS &amp; EONET · Globe: 3D Tiles via 3d-tiles-renderer · Art from the project pitch deck</span>
+        <span>Fire data: NASA FIRMS &amp; EONET · Globe: NASA Blue Marble, 3D Tiles via 3d-tiles-renderer · Art from the project pitch deck</span>
         <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
       </footer>
     </div>

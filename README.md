@@ -9,42 +9,42 @@ Dual-mode RTS and third-person tactical firefighting simulation driven by live N
 
 ## Web Prototype (God Eye fork)
 
-**▶ [Watch the 55-second gameplay trailer](web/docs/trailer/global-firefight-trailer.mp4)**
+**▶ [Watch the gameplay trailer (1:07)](web/docs/trailer/global-firefight-trailer.mp4)**
 
-![Gameplay teaser: split-view feeds, IR drone pass, debrief](web/docs/trailer/teaser.gif)
+![Gameplay teaser: a drop on the Camp Fire front, and a fire going out](web/docs/trailer/teaser.gif)
 
-The trailer is a scripted play session of the Fort McMurray campaign, captured frame-by-frame from the running game
-(`web/scripts/trailer/capture.mjs` steps the render loop one frame at a time, so it records smooth 24 fps footage even on
-software rendering).
+The trailer is scripted play, recorded shot by shot from the running game: `web/scripts/trailer/capture.mjs` flies the drone
+through real key presses and steps the game on a virtual clock, so slow software rendering still records smooth 24 fps footage.
 
 Dual-mode RTS / third-person tactical firefighting simulation on a live NASA fire globe.
 Built with Next.js 14 (App Router), TypeScript, Tailwind, Zustand, Three.js r170 and React Three Fiber.
 
 ### Screenshots
 
-![Split view: live globe with a carrier launch feed and an IR drone cam feed](web/docs/screenshots/09-split-view-feeds.png)
+![A retardant drop on the Currowan megafire front](web/docs/screenshots/05-tactical-drop.webp)
 
-| Country select — pitch-deck crew line-up, drone + carrier art, insignia | Global RTS — free play on the live FIRMS globe |
+| Run-in on the Camp Fire | Night swarm over Chongqing |
 | --- | --- |
-| ![Country select](web/docs/screenshots/01-campaign-menu.png) | ![Global RTS free play](web/docs/screenshots/02-global-rts-freeplay.png) |
+| ![Tactical view of the Camp Fire](web/docs/screenshots/04-tactical-standard.webp) | ![Three drones over burning hills at night](web/docs/screenshots/10-night-swarm.webp) |
 
-| RTS dispatch — Black Summer, arc trajectory + carrier | Tactical drone view — standard colour |
+| Refilling from the river | Split view: globe, drone cam, thermal and carrier feeds |
 | --- | --- |
-| ![RTS dispatch](web/docs/screenshots/03-rts-dispatch.png) | ![Tactical standard](web/docs/screenshots/04-tactical-standard.png) |
+| ![A drone skimming a river to fill its tank](web/docs/screenshots/11-river-scoop.webp) | ![Split view](web/docs/screenshots/09-split-view-feeds.webp) |
 
-| Tactical — retardant drop knock-down on the reticle | Tactical — IR White-Hot (PERSONNEL DETECTED, hazard callouts) |
+| Thermal (white-hot) | LIDAR point cloud |
 | --- | --- |
-| ![Tactical drop](web/docs/screenshots/05-tactical-drop.png) | ![Tactical IR](web/docs/screenshots/06-tactical-ir-white-hot.png) |
+| ![Thermal view](web/docs/screenshots/06-tactical-ir-white-hot.webp) | ![LIDAR view](web/docs/screenshots/07-tactical-lidar.webp) |
 
-| Tactical — LIDAR point cloud (canopy pathways) | Mission debrief — economic ledger |
+| Global RTS: free play | RTS dispatch: Black Summer |
 | --- | --- |
-| ![Tactical LIDAR](web/docs/screenshots/07-tactical-lidar.png) | ![Mission debrief](web/docs/screenshots/08-mission-debrief.png) |
+| ![Global RTS free play](web/docs/screenshots/02-global-rts-freeplay.webp) | ![RTS dispatch](web/docs/screenshots/03-rts-dispatch.webp) |
 
-| Split view — the live globe with two feeds: a FIRE INCENDIE carrier launching a Thunder Wasp swarm, and a drone cam in IR white-hot over the Horse River fire |
-| --- |
-| ![Split view](web/docs/screenshots/09-split-view-feeds.png) |
+| Country select | Mission debrief |
+| --- | --- |
+| ![Country select](web/docs/screenshots/01-campaign-menu.webp) | ![Mission debrief](web/docs/screenshots/08-mission-debrief.webp) |
 
-Captured from a scripted headless Chromium run against the bundled fallback dataset (no FIRMS key configured).
+Captured by the same script on **HIGH** graphics, with the bundled fire dataset (no FIRMS key) and 3D tiles off, so the globe
+shows the bundled NASA Blue Marble rather than streamed imagery.
 
 ### Run
 
@@ -79,22 +79,23 @@ The map route is chosen the same way as [gods-eye-view](https://github.com/bilaw
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | **google-direct** | Google Photorealistic 3D Tiles (Map Tiles API) — buildings, trees, terrain |
 | `NEXT_PUBLIC_CESIUM_ION_TOKEN` | **google-ion** | The same Google tiles served via Cesium ion asset `2275207` |
 | *(neither)* | **keyless** | Globe: Re:Earth / Mapterhorn quantized-mesh terrain (CC BY 4.0) draped with Esri World Imagery. Drone view: procedural 3D terrain |
-| `NEXT_PUBLIC_DISABLE_3D_TILES=1` | **off** | Vector basemap globe + procedural tactical terrain |
+| `NEXT_PUBLIC_DISABLE_3D_TILES=1` | **off** | NASA Blue Marble globe (bundled) + procedural tactical terrain |
 
 Both credentials are client-exposed by design (they are used in the browser) — restrict them by HTTP referrer and API scope
 in the provider console. On Vercel add them as project environment variables and redeploy; `NEXT_PUBLIC_*` values are
 inlined at build time.
 
 If the tile source cannot be reached (root tileset error, or nothing within 20 s) the app falls back the way God Eye does:
-the globe restores its raster basemap and the tactical view uses procedural terrain, with a `MAP UNAVAILABLE` notice in the HUD.
+the globe shows the bundled Blue Marble and the tactical view uses procedural terrain, with a `MAP UNAVAILABLE` notice in the HUD.
 
 Photorealistic tiles in the tactical drone view require a Google or ion credential; without one the drone view keeps the
 procedural heightmap terrain so it is always playable.
 
 In the global view the tiles are scaled into the WGS84 unit-globe frame under the HUD; in the tactical view the tileset is
 re-oriented so the target fire sits at the origin with +Y up, and fires, protected structures and survivors are projected from
-their real coordinates and settled onto the streamed surface by raycasting the tiles. IR White-Hot swaps tile materials for a
-monochrome shader; LIDAR re-renders the tile geometry as an elevation-coloured point cloud.
+their real coordinates and settled onto the streamed surface by raycasting the tiles. The sortie holds until there is ground to
+fly over. Burn scars, wet ground and retardant are painted onto the streamed imagery, and thermal and LIDAR are post passes, so
+they work on any map. There is no simulated river on real maps: refill by hovering over your carrier.
 
 ### Pitch-deck art on the country select screen
 
@@ -131,12 +132,40 @@ conditions, and your force. Text lives in `web/lib/config/campaignStories.ts`.
 
 | Global RTS | Tactical drone |
 | --- | --- |
-| Drag to orbit, wheel to zoom | `W/S` throttle, `A/D` yaw, `Q/E` altitude, `SHIFT` boost |
-| Click a fire = send drones (selected carrier if it can reach, else the nearest that can); click again to send more | `SPACE` drop suppressant (reticle turns gold when the predicted impact is on a fire) |
-| Click a live FIRMS hotspot to engage it (`FIRMS LAYER` toggle; hidden by default in campaigns) | `R` (hold, < 30 m AGL, within 40 m) extract a civilian |
-| `MOVE` then click globe relocates a carrier | `V` cycle Standard / IR White-Hot / LIDAR |
-| Fleet panel → click a nation, then the globe, to deploy a forward carrier | `ESC` back to the global view |
-| `SPACE` pause · `1` `2` `3` time speed · `ESC` clear selection | |
+| Drag to orbit, wheel to zoom | `W/S` throttle, `A/D` turn, `Q/E` down / up, `SHIFT` boost |
+| Click a fire = send drones (selected carrier if it can reach, else the nearest that can); click again to send more | `SPACE` drop: the ring shows where it will land and turns gold over flames |
+| Click a live FIRMS hotspot to engage it (`FIRMS LAYER` toggle; hidden by default in campaigns) | Fly low over the river to refill (over your carrier on real-world maps) |
+| `MOVE` then click globe relocates a carrier | `R` (hold, < 30 m up, within 40 m) lift a survivor out |
+| Fleet panel → click a nation, then the globe, to deploy a forward carrier | `N` next fire, once this one is out |
+| `SPACE` pause · `1` `2` `3` time speed · `ESC` clear selection | `V` standard / thermal / LIDAR · `C` chase / cinema / nose camera |
+| | `P` pause · `M` sound · `H` show or hide the controls · `ESC` back to the globe |
+
+#### Flying a sortie
+
+- **The front is simulated.** Fire spreads cell by cell with the wind, up slopes and through fuel, and stops at the river, wet
+  ground and retardant. Drops put out the cells they land on, so aim for the flames, not the middle of the burn.
+- **Accuracy pays.** Each hit is graded by how much of the load lands on flame. Consecutive solid hits build a **streak** that
+  makes each drop up to 40% stronger; a miss or a glancing hit resets it.
+- **The drone has weight.** It leans to accelerate, slides through turns, jumps when the load leaves, and gets thrown about in
+  the hot column over a fire.
+- **When a fire goes out** the view slows down for a moment, then `N` takes the sortie straight to the nearest fire still burning,
+  with a full tank, for the battery that distance costs.
+
+#### Graphics and sound
+
+The HUD's graphics switch offers **AUTO, LOW, MED, HIGH, ULTRA** and remembers the choice. AUTO picks a tier from the GPU, then
+lowers internal resolution (to 70% at most) and after that the tier itself whenever frames take longer than about 21 ms.
+
+| | LOW | MED | HIGH | ULTRA |
+| --- | --- | --- | --- | --- |
+| Resolution cap (device pixels) | 0.8× | 1× | 1.25× | 1.75× |
+| Anti-aliasing | – | 2× | 4× | 4× |
+| Smoke: resolution, samples per ray | ¼, 18 | ⅓, 26 | ½, 36 | ½, 56 |
+| Trees | 6,000 | 14,000 | 26,000 | 42,000 |
+| Particles | 1,600 | 3,200 | 6,000 | 9,000 |
+| Light shafts | – | ✓ | ✓ | ✓ |
+
+Rotors, wind, fire and cues are synthesised in the browser with Web Audio (`lib/audio.ts`); there are no sound files. `M` mutes.
 
 #### How a mission plays
 
@@ -178,8 +207,7 @@ flowchart TB
   subgraph EXT["External services"]
     FIRMS["NASA FIRMS<br/>area CSV API<br/><i>latitude, longitude, frp, confidence</i>"]
     EONET["NASA EONET v3<br/>events GeoJSON<br/><i>title, geometry, link</i>"]
-    TILES["Raster tile server (optional)<br/>{z}/{x}/{y} Web Mercator"]
-    NE["Natural Earth 1:110m<br/>world-atlas TopoJSON (bundled)"]
+    TILES["3D tiles: Google, Cesium ion or Re:Earth + Esri<br/>optional {z}/{x}/{y} raster map"]
   end
 
   subgraph SRV["Server — Next.js 14 App Router · Node runtime"]
@@ -204,7 +232,7 @@ flowchart TB
 
     subgraph STATE["State — Zustand"]
       GS["store/gameStore.ts<br/>mode · feed · scenario · fires[] · carriers[] · drones[]<br/>selection · ledger · simTime · timeScale · visionMode · cameraRequest<br/><b>tick(dt)</b> (+ victory / defeat check) · dispatchTo · dispatch · deploySuppressant · tacticalDrop · rescueCivilian · endMission"]
-      TS["store/telemetryStore.ts<br/>altitude · airspeed · heading · reticleLocked · nearCivilian<br/>(per-frame, isolated from HUD re-renders)"]
+      TS["store/telemetryStore.ts<br/>altitude · speed · aim · last hit · streak · refill bearing<br/>(15 Hz, isolated from the game store)"]
     end
 
     subgraph DOMAIN["Domain engine — lib/engine · lib/geo · lib/config"]
@@ -214,32 +242,33 @@ flowchart TB
       EC["engine/economics.ts<br/>Ledger · livesSavedBonus · totalSuppressionCost · finalScore · fmtUSD"]
       WGS["geo/wgs84.ts<br/>latLonToVector3 · vector3ToLatLon · haversineKm<br/>greatCirclePoint · surfaceFrame"]
       TRJ["geo/trajectory.ts<br/>TrajectoryManager · apexForDistance · sample(t)"]
-      ETX["geo/earthTexture.ts<br/>buildEarthTexture (canvas from TopoJSON)"]
       FLC["config/fleets.ts<br/>FLEETS[6] · DroneSpec · CarrierSpec · costs · abilities"]
       SCC["config/scenarios.ts<br/>SCENARIOS[7] · objectives · fires · wind · budget"]
-      TAC["tactical/local.ts · tactical/noise.ts<br/>toLocal (tangent plane, 0.12 compression) · terrainHeight (fBm)"]
+      TAC["tactical/local.ts · tactical/noise.ts<br/>toLocal (tangent plane, 0.12 compression) · terrainHeight (fBm) · river"]
+      SIM["sim/wildfire.ts · sim/flight.ts · sim/particles.ts<br/>fire-spread automaton · multirotor flight · drop ballistics<br/>pure TypeScript, no three.js"]
     end
 
     subgraph RENDER["Rendering — Three.js r170 via React Three Fiber"]
       subgraph GL["Global RTS canvas — components/globe"]
-        SC["Scene.tsx<br/>Canvas · lights · Simulation (useFrame → tick)"]
-        GB["Globe.tsx<br/>unit sphere · atmosphere GLSL · click → place / MOVE"]
-        TB["TileBasemap.tsx<br/>Mercator sphere patches"]
+        SC["Scene.tsx<br/>Canvas · Simulation (useFrame → tick)"]
+        GB["Globe.tsx<br/>Blue Marble ellipsoid · air glow · daylight sun<br/>click → place / MOVE / open feed"]
+        TB["TileBasemap.tsx · components/tiles<br/>streamed raster or 3D tiles"]
         FLR["FireLayer.tsx<br/>InstancedMesh + GLSL billboard shader<br/>size/colour/pulse ∝ log(FRP), far-side cull"]
-        FE["FireEntities.tsx<br/>engaged fires · point lights · rings · labels"]
+        FE["FireEntities.tsx<br/>engaged fires: flame plume · ring · label"]
         EBc["EonetBeacons.tsx"]
         CR["Carriers.tsx · Drones.tsx<br/>surface frame orientation · orbit · swarm offsets"]
-        TR["Trajectories.tsx<br/>arc polyline + progress GLSL"]
+        TR["Trajectories.tsx<br/>glowing ribbon arc per sortie"]
         CAMR["CameraRig.tsx<br/>OrbitControls · flyTo lerp"]
+        GP["render/GlobePipeline.tsx<br/>HDR target · bloom · tone curve"]
       end
-      subgraph TL["Tactical canvas — components/tactical"]
-        TSC["TacticalScene.tsx<br/>local arena · fires ≤ 30 km · structures · civilians"]
-        TER["Terrain.tsx<br/>heightmap mesh · LIDAR point cloud · instanced trees"]
-        TF["TacticalFires.tsx<br/>GLSL flame + smoke point sprites · white-hot uniform"]
-        STC["Structures.tsx · Civilians.tsx"]
-        DCT["DroneController.tsx<br/>keyboard flight · chase cam · ballistic drops<br/>predicted-impact reticle · rescue · telemetry"]
+      subgraph TL["Tactical canvas — components/tactical · components/world"]
+        TSC["TacticalScene.tsx · TacticalWorld.tsx<br/>terrain provider: real tiles or procedural"]
+        WLD["World.tsx<br/>owns wildfire, wind, ground heights, particles<br/>and the uniforms every shader reads"]
+        ENV["Environment.tsx<br/>Sky · Ground · Water · Forest · Settlement<br/>Flames · Smoke (raymarched) · Particles"]
+        DCT["DroneController.tsx<br/>flight · cameras · aim ring · drops · refill · rescue<br/>radar · fire marker · slow motion · sound"]
+        PIPE["render/Pipeline.tsx<br/>HDR pipeline + quality governor"]
       end
-      MD["components/models<br/>DroneModel (6 silhouettes) · CarrierModel (6x6)<br/>livery / IR / LIDAR material variants"]
+      MD["components/models · lib/render/vehicles.ts<br/>six drones and their 6x6 carriers from the concept art<br/>one merged mesh each"]
     end
 
     subgraph HUD["HUD overlay — components/hud (DOM, Tailwind glassmorphism)"]
@@ -249,9 +278,9 @@ flowchart TB
       TST["Toasts<br/>FIRE OUT / mission result banners"]
       LOG["MissionLog"]
       MENU["CountrySelect → MissionBriefing<br/>nation · campaign bar · newspaper front page + brief"]
-      THUD["TacticalHUD<br/>reticle · gauges · vision toggle · abilities"]
+      THUD["TacticalHUD<br/>gauges · hit readout · radar · prompts<br/>sensor, graphics and sound switches"]
       DEB["Debrief<br/>outcome · itemised ledger · objectives · grade"]
-      FP["FeedPanel · FeedView<br/>≤4 live 3D feeds of clicked globe points<br/>(reuses TacticalWorld + useLocalPlacements)"]
+      FP["FeedPanel · FeedView<br/>≤4 live 3D feeds of clicked globe points<br/>(the same world and pipeline as the drone view)"]
     end
   end
 
@@ -262,8 +291,8 @@ flowchart TB
   PF --> GS
   PE --> GS
   FB -. "on 5xx / no key" .-> GS
-  TILES -. "TextureLoader" .-> TB
-  NE --> ETX --> GB
+  TILES -. "3d-tiles-renderer" .-> TB
+  TILES -. "Google / ion key" .-> TSC
   LAYOUT --> CC
   CC --> GS
   CC --> GL
@@ -282,9 +311,10 @@ flowchart TB
   WGS --> FLR
   WGS --> FE
   WGS --> CR
-  TAC --> TSC
-  TAC --> TER
-  TAC --> DCT
+  TAC --> TSC --> WLD
+  SIM --> WLD --> ENV --> PIPE
+  SIM --> DCT
+  WLD --> DCT
   GS --> GL
   GS --> TL
   GS --> HUD
@@ -430,7 +460,8 @@ classDiagram
     +tick(dt)
     +dispatchTo(fireId)
     +dispatch(carrierId, fireId)
-    +tacticalDrop(fireId, litres)
+    +tacticalDrop(fireId, litres, effect)
+    +nextFire()
     +endMission()
   }
 
@@ -456,9 +487,11 @@ classDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> menu : CommandCenter mounts · loadFeed()
-  menu --> rts : BEGIN MISSION → startScenario(id) / startFreePlay()<br/>(CountrySelect: nation → campaign card → MissionBriefing)
+  menu --> rts : BEGIN MISSION → startScenario(id) / startFreePlay()<br/>(CountrySelect · nation → campaign card → MissionBriefing)
   rts --> tactical : enterTactical(droneId)  [drone airborne]
-  tactical --> rts : exitTactical() · ESC · drone recovered
+  tactical --> rts : exitTactical() · ESC · battery flat
+  tactical --> tactical : N → nextFire()
+  tactical --> debrief : last fire out (after a 4 s hold)
   rts --> debrief : endMission() · all fires out (victory)<br/>property < 25% or budget spent (defeat)
   debrief --> rts : REPLAY
   debrief --> menu : CAMPAIGN SELECT
@@ -507,7 +540,7 @@ stateDiagram-v2
     ledger.payloadCost += litres × perLitre
     fire.frp −= litres × 0.6 × effectiveness
     retardant ⇒ fire.contained = true
-    frp ≤ 2 % ⇒ extinguished ⇒ creditExtinguish()
+    frp < 8 % ⇒ extinguished ⇒ creditExtinguish()
   end note
 ```
 
@@ -560,35 +593,38 @@ sequenceDiagram
   autonumber
   participant U as Player
   participant DC as DroneController
-  participant TS as telemetryStore
+  participant W as World (WildfireSim · ParticlePool)
   participant GS as gameStore
-  participant TF as TacticalFires
   participant HUD as TacticalHUD
 
   U->>GS: enterTactical(droneId)
-  GS-->>DC: mode = tactical · timeScale = 6 · target = drone.destination
-  DC->>DC: spawn 650 m short of target, 150 m AGL
+  GS-->>DC: mode = tactical · timeScale = 6 · arena centred on the target fire
+  DC->>DC: run in on the biggest front, sun behind it, 118 m up
   loop every frame
+    GS-->>W: FRP per fire → how much front it sustains
+    W->>W: spread with wind, slope, fuel and moisture (10 Hz) · advance particles
     U->>DC: W/A/S/D · Q/E · SHIFT
-    DC->>DC: integrate flight · clamp to terrain · chase camera
-    DC->>DC: predicted impact = pos + fwd × 0.8·v × √(2·AGL / 2.2g)
-    DC->>TS: set(altitude, airspeed, reticleLocked, targetDistance)
-    TS-->>HUD: gauges · reticle lock (gold)
+    DC->>DC: stepFlight(wind, column heat, load) · chase camera
+    DC->>W: predictImpact() → burning mass inside the ring
+    DC-->>HUD: telemetry at 15 Hz
   end
   U->>DC: SPACE
-  DC->>GS: setState(payload −= litres)   (debit at release)
-  DC->>DC: spawn Drop{pos, vel}, fall under 2.2 g
-  DC->>DC: impact → nearest fire within window
-  alt hit
-    DC->>GS: tacticalDrop(fireId, litres × accuracy, debit=false)
-    GS->>GS: applyDrop · ledger.payloadCost · drops++
-    GS-->>TF: fire.frp ↓ → smaller flame/smoke uniforms
-    GS-->>TS: lastDropKnockdownMW
-    TS-->>HUD: "−N MW" flash
+  DC->>GS: debit the tank at release
+  DC->>W: releaseSalvo() · hundreds of drops, each ballistic
+  W->>W: every drop that lands wets, coats and cools its own cell
+  W-->>DC: salvo settled: where it landed, how much of it on flame
+  alt on the fire
+    DC->>GS: tacticalDrop(fireId, litres, quality × streak)
+    GS->>GS: applyDrop · ledger · extinguished below 8%
+    DC-->>HUD: "−N MW" · DIRECT HIT · streak
   else miss
-    DC->>TS: lastDropKnockdownMW = 0
+    DC-->>HUD: "MISSED THE FIRE" · streak = 0
   end
-  U->>DC: hold R near civilian (< 30 m AGL)
+  opt fire out
+    DC->>DC: slow motion · steam · circling camera
+    HUD->>GS: N → nextFire()
+  end
+  U->>DC: hold R near a survivor (< 30 m up)
   DC->>GS: rescueCivilian() → ledger.civiliansRescued++
 ```
 
@@ -611,6 +647,24 @@ flowchart LR
   D1 & D2 & D3 & D4 & D5 --> GPU["WebGL2 draw<br/>InstancedMesh fires · ShaderMaterial arcs · Html labels"]
 ```
 
+#### 8. Tactical image, pass by pass
+
+```mermaid
+flowchart LR
+  SCENE["Scene<br/>half-float HDR + depth<br/>MSAA"] --> COMP["Composite<br/>depth-aware smoke<br/>heat shimmer"]
+  SMOKE["Smoke volumes<br/>raymarched at ¼–½ res<br/>then smoothed"] --> COMP
+  COMP --> RAYS["Light shafts<br/>¼ res"]
+  COMP --> BLOOM["Bloom<br/>4–6 levels"]
+  COMP --> FINAL
+  RAYS --> FINAL["Final<br/>ACES tone curve · grade · vignette<br/>or thermal / LIDAR"]
+  BLOOM --> FINAL
+  FINAL --> RING["Aim ring<br/>drawn over the smoke"]
+```
+
+The burn grid is also a texture. Ground, trees, buildings and streamed map tiles all sample it, so one simulation drives the
+flames, the glowing edge, the ash behind it and the light it casts. There are no point lights: the grid's blurred mip levels
+stand in for them, which keeps the cost flat however much is burning.
+
 #### Runtime notes
 
 * **Simulation clock** — the RTS runs at 60× (1 real second = 1 simulated minute, with 1×/3×/8× multipliers), the tactical view at 6×. A 40 km sortie takes about a minute of real time while property loss stays gradual.
@@ -626,9 +680,8 @@ app/                      Next.js App Router shell + API proxies
   api/eonet/route.ts      EONET v3 open wildfire events proxy
 lib/geo/wgs84.ts          lat/lon ⇄ globe Cartesian, haversine, great-circle interpolation
 lib/geo/trajectory.ts     TrajectoryManager — great-circle arcs with parabolic altitude
-lib/geo/earthTexture.ts   Dark tactical basemap from Natural Earth (world-atlas) TopoJSON (loading fallback)
 lib/config/tiles.ts       Map route selection (google-direct / google-ion / keyless / off)
-lib/tiles/                DRACO + BVH setup, globe surface sampler, vision-mode tile materials
+lib/tiles/                DRACO + BVH setup, globe surface sampler
 components/tiles/         WorldTiles — 3d-tiles-renderer wrapper for both views (auth, terrain, imagery, attribution)
 components/tactical/TacticalWorld.tsx  Terrain provider: reoriented tiles or procedural fallback
 components/tactical/useLocalPlacements.ts  Projects nearby fires/structures into a local arena (tactical view + feeds)
@@ -645,9 +698,14 @@ lib/engine/               Fire model, DroneUnit, CarrierVehicle, economics (ledg
 store/gameStore.ts        Zustand store: simulation tick, dispatch, suppression, scoring
 components/globe/         God Eye globe adapter: Globe, TileBasemap, instanced FireLayer shader,
                           EonetBeacons, Carriers, Drones, Trajectories, CameraRig
-components/tactical/      Tactical arena: terrain + LIDAR cloud, flame/smoke particles,
-                          structures, civilians, player DroneController
-components/models/        Procedural drone & 6x6 carrier models per livery
+lib/sim/                  Wildfire automaton, flight model, particle pool and drop ballistics, cached ground heights
+lib/render/               Quality tiers, shared passes and GLSL, atmospheres per campaign, trees, vehicle models
+lib/audio.ts              Synthesised rotor, wind, fire and cue sounds
+components/world/         The burning world: ground, forest, water, sky, town, flames, smoke, particles
+components/render/        HDR pipelines for the drone view and the globe, and the quality governor
+components/tactical/      Drone view: scene, terrain provider, survivors, player DroneController
+components/models/        Drone & 6x6 carrier meshes per nation
+scripts/trailer/          Trailer, clip and screenshot capture (capture.mjs, encode.sh)
 components/hud/           TopBar, BottomBar, MissionLog, MissionPanel, Toasts, CountrySelect + ArmoryViewer + MissionBriefing, TacticalHUD, Debrief
 ```
 
@@ -661,10 +719,9 @@ components/hud/           TopBar, BottomBar, MissionLog, MissionPanel, Toasts, C
 
 #### Vision modes
 
-* **IR White-Hot** — all materials go monochrome, fires and personnel render white with
-  `PERSONNEL DETECTED` and `CRITICAL STRUCTURE / VALVE HAZARD` callouts.
-* **LIDAR** — terrain and canopy render as an elevation-coloured point cloud (cyan → green), buildings as wireframe,
-  fires as ground rings, so pathways through smoke stay legible.
+* **Thermal** — white-hot picture graded from heat, not colour: flames, embers, hot ash and people glow, and smoke thins out.
+  Survivors are tagged `PERSONNEL`.
+* **LIDAR** — the depth buffer resolved into an elevation-coloured point cloud, with smoke gone and the fire front in orange.
 
 #### God Eye adaptation
 
@@ -676,6 +733,8 @@ source is vendored.
 ### Scripts
 
 `npm run dev` · `npm run build` · `npm run start` · `npm run lint` · `npm run typecheck`
+
+`node scripts/trailer/capture.mjs` and `bash scripts/trailer/encode.sh` re-record the trailer, clips and screenshots (see the header of `capture.mjs`).
 
 `node scripts/press/render.mjs` regenerates the campaign briefing press illustrations (see *Campaign flow and briefings*).
 

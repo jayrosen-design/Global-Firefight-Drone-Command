@@ -6,7 +6,7 @@ export function MissionLog() {
   const log = useGame((s) => s.log);
   const feed = useGame((s) => s.feed);
   return (
-    <aside className="pointer-events-none absolute right-3 top-[92px] z-20 w-[360px] max-w-[40vw]">
+    <aside className="comms pointer-events-none absolute right-3 top-[92px] z-20 w-[360px] max-w-[40vw]">
       <div className="glass px-3 py-2">
         <div className="panel__title">COMMS LOG</div>
         <ul className="mt-1 max-h-[34vh] space-y-1 overflow-hidden text-[11px] leading-snug">

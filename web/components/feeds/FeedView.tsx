@@ -150,7 +150,9 @@ function FeedCamera({ feed, fires, carriers, drones, groundY }: { feed: LiveFeed
   const aim = useMemo(() => new Vector3(), []);
 
   const carrier = feed.focus === 'carrier' ? carriers.find((c) => c.id === feed.carrierId) ?? carriers[0] : undefined;
-  const chaseId = feed.focus === 'drone' ? (drones.find((d) => d.id === feed.droneId) ?? drones.find((d) => d.state === 'onstation' || d.state === 'suppressing') ?? drones[0])?.id : undefined;
+  // Stay with the chosen drone until it heads home, then pick up whoever is still over the fire.
+  const own = drones.find((d) => d.id === feed.droneId), working = drones.find((d) => d.state === 'onstation' || d.state === 'suppressing');
+  const chaseId = feed.focus === 'drone' ? ((own?.state === 'returning' ? working : own) ?? own ?? working ?? drones[0])?.id : undefined;
 
   // Re-frame when the focus changes.
   useEffect(() => {
@@ -177,12 +179,12 @@ function FeedCamera({ feed, fires, carriers, drones, groundY }: { feed: LiveFeed
     // Wingman framing: off the drone's flank, slightly above, looking down past it into the fire.
     const away = pos.clone().sub(lookAt).setY(0).normalize();
     const side = new Vector3(0, 1, 0).cross(away).normalize();
-    want.copy(pos).addScaledVector(away, 34).addScaledVector(side, 26).add(new Vector3(0, 12, 0));
+    want.copy(pos).addScaledVector(away, 21).addScaledVector(side, 16).add(new Vector3(0, 8, 0));
     // Rigid mount (no easing) so the drone stays framed at any frame rate.
     camera.position.copy(want);
     // Lead toward the fire, but never so far that the aircraft leaves the frame.
     aim.copy(lookAt).sub(pos);
-    aim.setLength(Math.min(20, aim.length() * 0.3)).add(pos);
+    aim.setLength(Math.min(12, aim.length() * 0.3)).add(pos);
     camera.lookAt(aim);
   });
 
