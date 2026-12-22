@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { Vector3 } from 'three';
+import { type PerspectiveCamera, Vector3 } from 'three';
 import { latLonToVector3 } from '@/lib/geo/wgs84';
 import { useGame } from '@/store/gameStore';
 
@@ -35,6 +35,12 @@ export function CameraRig() {
     const c = controls.current;
     if (c) {
       const d = camera.position.length();
+      // Depth precision follows the camera out, so surface layers a kilometre apart don't flicker from orbit.
+      const cam = camera as PerspectiveCamera, near = Math.max(0.0005, (d - 1) * 0.2);
+      if (Math.abs(near / cam.near - 1) > 0.05) {
+        cam.near = near;
+        cam.updateProjectionMatrix();
+      }
       c.rotateSpeed = Math.max(0.08, Math.min(0.8, (d - 1) * 0.45));
       c.update();
     }

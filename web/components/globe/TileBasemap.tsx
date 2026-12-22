@@ -40,7 +40,7 @@ function tileGeometry(x: number, y: number, z: number, seg = 10): BufferGeometry
     for (let i = 0; i < seg; i++) {
       const a = j * (seg + 1) + i;
       const b = a + seg + 1;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
+      idx.push(a, a + 1, b, b, a + 1, b + 1); // counter-clockwise from outside, or every patch is culled
     }
   }
   const g = new BufferGeometry();
@@ -90,7 +90,7 @@ export function TileBasemap() {
       {tiles.map((t) =>
         textures[t.key] ? (
           <mesh key={t.key} geometry={t.geometry} raycast={() => null}>
-            <meshStandardMaterial map={textures[t.key]} roughness={0.9} transparent opacity={0.85} />
+            <meshStandardMaterial map={textures[t.key]} roughness={0.95} />
           </mesh>
         ) : null,
       )}

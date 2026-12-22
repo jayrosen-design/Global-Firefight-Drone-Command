@@ -219,16 +219,22 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-/** Globe view: bloom, film curve, a breath of vignette. */
+/** Globe view: bloom and a breath of vignette. Map imagery passes through as published; only light brighter than paper rolls off. */
 export const GLOBE_FINAL = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tColor, tBloom;
 uniform float uAspect, uTime;
 ${TONEMAP}
+vec3 shoulder(vec3 c) {
+  float peak = max(c.r, max(c.g, c.b)), knee = 0.6;
+  if (peak <= knee) return c;
+  float held = knee + (1.0 - knee) * (1.0 - exp(-(peak - knee) / (1.0 - knee)));
+  return mix(c * held / peak, vec3(held), smoothstep(1.0, 9.0, peak) * 0.8);
+}
 void main() {
   vec2 c = (vUv - 0.5) * vec2(uAspect, 1.0);
-  vec3 col = texture2D(tColor, vUv).rgb + texture2D(tBloom, vUv).rgb * 0.55;
-  col = srgb(aces(col * 1.35 * (1.0 - dot(c, c) * 0.16)));
+  vec3 col = texture2D(tColor, vUv).rgb + texture2D(tBloom, vUv).rgb * 0.5;
+  col = srgb(shoulder(col * (1.0 - dot(c, c) * 0.16)));
   col += (fract(sin(dot(vUv * 971.0 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
   gl_FragColor = vec4(col, 1.0);
 }`;

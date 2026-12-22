@@ -6,7 +6,7 @@ import { WorldTiles, type TilesStatus } from '@/components/tiles/WorldTiles';
 import { HAS_3D_TILES } from '@/lib/config/tiles';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useGame } from '@/store/gameStore';
-import { Globe, SUN } from './Globe';
+import { Globe, Sun } from './Globe';
 import { Stars } from './Stars';
 import { FireLayer } from './FireLayer';
 import { FireEntities } from './FireEntities';
@@ -51,9 +51,7 @@ export function GlobeScene() {
       onPointerMissed={() => useGame.getState().select(null)}
     >
       <color attach="background" args={['#020509']} />
-      <ambientLight intensity={0.35} />
-      <directionalLight position={SUN.toArray()} intensity={1.5} color="#fff1dc" />
-      <directionalLight position={[-4, -2, -3]} intensity={0.25} color="#5ef2ff" />
+      <Sun />
       <Stars />
       <GlobeTilesContext.Provider value={active ? tiles : null}>
         <Suspense fallback={null}>

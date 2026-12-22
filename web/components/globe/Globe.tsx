@@ -1,8 +1,8 @@
 'use client';
-import { useMemo } from 'react';
-import { BackSide, Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Ray, Vector3 } from 'three';
-import type { ThreeEvent } from '@react-three/fiber';
-import { GLOBE_RADIUS, vector3ToLatLon } from '@/lib/geo/wgs84';
+import { useMemo, useRef } from 'react';
+import { BackSide, Color, CustomBlending, type DirectionalLight, OneFactor, OneMinusSrcAlphaFactor, Ray, Vector3 } from 'three';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { EARTH_RADIUS_KM, GLOBE_RADIUS, vector3ToLatLon, WGS84_A, WGS84_B } from '@/lib/geo/wgs84';
 import { buildEarthTexture } from '@/lib/geo/earthTexture';
 import { useGame } from '@/store/gameStore';
 import { TileBasemap } from './TileBasemap';
@@ -10,8 +10,28 @@ import { isDrag } from '@/lib/geo/clicks';
 import { haversineKm } from '@/lib/geo/wgs84';
 import { clickFire } from './FireEntities';
 
-/** Sun over the globe: lights the tiles, the limb and the far haze from the same side. */
-export const SUN = new Vector3(5, 3, 4).normalize();
+/** Direction to the sun, shared by the map lighting and the air glow. */
+const SUN = new Vector3(1, 0, 0);
+
+/** The sun keeps to the viewer's upper left, so every theatre is worked in daylight with the terminator at the far limb. */
+export function Sun() {
+  const light = useRef<DirectionalLight>(null);
+  useFrame(({ camera }) => {
+    const c = camera.position, r = Math.hypot(c.x, c.z) || 1;
+    SUN.copy(c).normalize().multiplyScalar(0.8);
+    SUN.x -= (c.z / r) * 0.55;
+    SUN.z += (c.x / r) * 0.55;
+    SUN.y += 0.25;
+    SUN.normalize();
+    light.current?.position.copy(SUN);
+  });
+  return (
+    <>
+      <ambientLight intensity={1.15} color="#dfe9ff" />
+      <directionalLight ref={light} intensity={2.5} color="#fff3e0" />
+    </>
+  );
+}
 
 const ATMO_VERT = /* glsl */ `
 varying vec3 vWorld;
@@ -67,6 +87,9 @@ function hitSphere(ray: Ray, r: number, out: Vector3): Vector3 | null {
   return out.copy(d).multiplyScalar(t).add(o);
 }
 
+/** The base map as the real ellipsoid sunk 1 km: a perfect sphere would poke through the imagery away from the equator. */
+const ELLIPSOID: [number, number, number] = [WGS84_A, WGS84_B, WGS84_A].map((m) => (m / 1000 - 1) / EARTH_RADIUS_KM) as [number, number, number];
+
 export function Globe({ tilesActive = false }: { tilesActive?: boolean }) {
   const texture = useMemo(() => buildEarthTexture(), []);
   const over = useMemo(() => ({ uSun: { value: SUN }, uOver: { value: 1 } }), []);
@@ -98,7 +121,7 @@ export function Globe({ tilesActive = false }: { tilesActive?: boolean }) {
 
   return (
     <group>
-      <mesh onClick={onClick} onPointerMissed={() => undefined} scale={tilesActive ? 0.9965 : 1}>
+      <mesh onClick={onClick} onPointerMissed={() => undefined} scale={tilesActive ? 0.9965 : ELLIPSOID}>
         <sphereGeometry args={[GLOBE_RADIUS, 128, 96]} />
         <meshStandardMaterial map={texture} roughness={0.85} metalness={0.05} emissive={new Color('#06141f')} emissiveIntensity={0.5} />
       </mesh>
