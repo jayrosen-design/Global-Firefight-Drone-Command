@@ -112,7 +112,7 @@ function TileSkin() {
   const { tiles } = useTacticalTerrain();
   useEffect(() => {
     if (!tiles) return;
-    const tint = { value: world.atmosphere.photoTint.clone().multiply(new Color(0.78, 0.78, 0.78)) };
+    const tint = { value: world.atmosphere.photoTint.clone().multiply(new Color(1.25, 1.25, 1.25)) };
     const skins = new Map<Object3D, { mesh: Mesh; original: Mesh['material']; skin: MeshBasicMaterial }[]>();
     const apply = (root: Object3D) => {
       if (skins.has(root)) return;

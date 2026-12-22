@@ -138,6 +138,7 @@ export function TacticalHUD() {
       )}
       <Toasts />
       {paused && <div className="fhud__paused">PAUSED</div>}
+      <div className={`fhud__veil ${t.mapStatus === 'loading' ? 'is-on' : ''}`} aria-hidden />
       {t.mapStatus === 'loading' && <div className="thud__mapstatus">◌ STREAMING {MAP_ROUTE_LABEL[MAP_ROUTE.kind]}…</div>}
       {t.mapStatus === 'failed' && <div className="thud__mapstatus thud__mapstatus--warn">⚠ MAP UNAVAILABLE — PROCEDURAL TERRAIN</div>}
       <div className="fhud__mission">{scenario ? `${scenario.title} · ${scenario.year}` : 'FREE PLAY'} · {t.civiliansRemaining} survivor{t.civiliansRemaining === 1 ? '' : 's'} to find</div>

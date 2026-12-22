@@ -38,7 +38,7 @@ void main() {
   float fres = 0.03 + 0.97 * pow(1.0 - max(dot(-I, N), 0.0), 5.0);
   vec3 col = uWater * (0.55 + 0.45 * max(uSunDir.y, 0.1)) * (0.6 + 0.4 * uHorizon);
   col = mix(col, skyColor(R), clamp(fres, 0.0, 1.0));
-  col += uSunCol * pow(max(dot(R, uSunDir), 0.0), 380.0) * 5.5;
+  col += min(uSunCol * pow(max(dot(R, uSunDir), 0.0), 380.0) * 5.5, vec3(3.2));   // capped, or the glitter path swallows whatever flies over it
   // The burning bank, mirrored: walk the reflected ray across the fire map.
   vec2 dir = R.xz / max(R.y, 0.12);
   float fire = 0.0;

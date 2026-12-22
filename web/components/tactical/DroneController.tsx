@@ -90,7 +90,7 @@ export function DroneController({
   const rig = useMemo(
     () => ({
       cam: new Vector3(), look: new Vector3(), fwd: new Vector3(), tmp: new Vector3(), started: false, trauma: 0, orbit: 0,
-      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, out: -1,
+      dropCooldown: 0, rescueHold: 0, wash: 0, nextHud: 0, emitters: [] as Emitter[], wing: [] as Vector3[], dust: 0, out: -1, ground: 0, waited: 0,
     }),
     // A new world means a new place: start the run-in again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -166,7 +166,10 @@ export function DroneController({
 
   useFrame(({ clock }, dtRaw) => {
     const st = useGame.getState();
-    const dt = st.paused ? 0 : Math.min(dtRaw, 0.05), time = clock.elapsedTime;
+    // On streamed maps, hold the sortie until there is ground to fly over (but never for more than a few seconds).
+    const holding = world.real && rig.ground === 0 && rig.waited < 9;
+    if (holding) rig.waited += dtRaw;
+    const dt = st.paused || holding ? 0 : Math.min(dtRaw, 0.05), time = clock.elapsedTime;
     const live = st.drones.find((d) => d.id === drone.id);
     const { sim, field, pool, wind } = world;
     const ground = (x: number, z: number) => (world.real ? field.at(x, z) : Math.max(field.at(x, z), WATER_LEVEL));
@@ -186,6 +189,13 @@ export function DroneController({
 
     // Fly
     const groundY = world.real ? terrain.height(s.x, s.z) : ground(s.x, s.z);
+    if (world.real && rig.ground === 0 && groundY !== 0) {
+      s.y += groundY;
+      rig.cam.y += groundY;
+      rig.look.y += groundY;
+      for (const w of rig.wing) w.y += groundY;
+    }
+    rig.ground = groundY;
     const load = live ? live.payloadLitres / live.payloadMax : 0;
     const heat = world.columnHeat(s.x, s.z, s.y - groundY);
     const turn = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
@@ -353,6 +363,7 @@ export function DroneController({
       waterBearing: water.bearing,
       waterDistance: water.distance,
       nearCivilian: nearCiv,
+      ...(world.real ? { mapStatus: holding ? 'loading' as const : 'ready' as const } : null),
       civiliansRemaining: civilians.filter((c) => !c.rescued).length,
       x: s.x,
       z: s.z,

@@ -7,6 +7,7 @@ export class HeightField {
   readonly data: Float32Array;
   readonly step: number;
   private cursor = 0;
+  private grounded = false;
 
   constructor(
     readonly half: number,
@@ -32,7 +33,12 @@ export class HeightField {
     for (let c = 0; c < count; c++) {
       this.cursor = (this.cursor + stride) % total;
       const i = this.cursor;
-      data[i] = source((i % n) * step - half, Math.floor(i / n) * step - half);
+      const y = source((i % n) * step - half, Math.floor(i / n) * step - half);
+      if (y === 0) continue; // no tile there yet
+      // The first real height stands in for the whole map until each sample gets its own.
+      if (!this.grounded) data.fill(y);
+      this.grounded = true;
+      data[i] = y;
     }
   }
 
