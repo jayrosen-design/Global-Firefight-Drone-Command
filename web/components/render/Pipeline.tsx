@@ -183,17 +183,19 @@ export function Pipeline({ volume, fx, govern = true }: { volume: ReturnType<typ
   const { gl, scene, camera, size } = useThree();
   const pipeline = useMemo(() => new Renderer(world, world.quality, volume, fx), [world, volume, fx]);
   useEffect(() => () => pipeline.dispose(), [pipeline]);
-  const g = useRef({ scale: 1, avg: 16, n: 0, floor: 0 });
+  const g = useRef({ scale: 1, avg: 16, n: 0, floor: 0, long: 0 });
 
   useFrame((_, dt) => {
     fx.punch = Math.max(0, fx.punch - dt * 2.4);
     const s = g.current;
     if (govern) {
       const ms = dt * 1000;
-      // Ignore hitches (tab switches, shader compiles); they say nothing about steady cost.
-      if (ms < 250) {
+      // Ignore hitches (tab switches, shader compiles); they say nothing about steady cost. A run of them does.
+      s.long = ms < 250 ? 0 : s.long + 1;
+      if (s.long === 0 || s.long > 3) {
         s.avg += (ms - s.avg) * 0.05;
-        if (++s.n > 50) {
+        s.n += s.long ? 15 : 1;
+        if (s.n > 50) {
           if (s.avg > SLOW) {
             if (s.scale > 0.7) s.scale = Math.max(0.7, s.scale * Math.min(0.94, Math.sqrt(SLOW / s.avg)));
             else if (useQuality.getState().mode === 'auto' && ++s.floor >= 2) useQuality.getState().stepDown();
