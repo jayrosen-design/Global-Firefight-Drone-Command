@@ -119,7 +119,7 @@ function FireEntity({ fire }: { fire: Fire }) {
     <group ref={group} position={position} quaternion={quaternion}>
       {!fire.extinguished && <mesh geometry={FLAME_QUAD} material={flame} frustumCulled={false} raycast={() => null} renderOrder={5} />}
       {/* Fixed-size invisible click target: the flame and ring shrink as the fire is knocked down, just when players click again. */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} onClick={onClick} onPointerOver={() => useGame.getState().setHoverFire(fire.id)} onPointerOut={() => useGame.getState().setHoverFire(null)}>
+      <mesh userData={{ fire: true }} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} onClick={onClick} onPointerOver={() => useGame.getState().setHoverFire(fire.id)} onPointerOut={() => useGame.getState().setHoverFire(null)}>
         <circleGeometry args={[2.4, 24]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>

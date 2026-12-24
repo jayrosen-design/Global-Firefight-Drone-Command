@@ -69,7 +69,16 @@ function Drone({ drone }: { drone: DroneUnit }) {
 
   return (
     <group ref={group}>
-      <group onClick={(e) => { e.stopPropagation(); select({ type: 'drone', id: drone.id }); }} onPointerOver={() => (document.body.style.cursor = 'pointer')} onPointerOut={() => (document.body.style.cursor = 'default')}>
+      <group
+        onClick={(e) => {
+          // Over its fire, a drone must not take the click that sends the next one.
+          if (e.intersections.some((i) => i.eventObject.userData.fire)) return;
+          e.stopPropagation();
+          select({ type: 'drone', id: drone.id });
+        }}
+        onPointerOver={() => (document.body.style.cursor = 'pointer')}
+        onPointerOut={() => (document.body.style.cursor = 'default')}
+      >
         {/* Basis maps local +Z to -fwd; the model's nose is +Z, so turn it to face the flight path. */}
         <group rotation={[0, Math.PI, 0]}>
           <DroneModel country={drone.country} detail="low" />

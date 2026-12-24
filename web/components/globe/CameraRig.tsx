@@ -6,14 +6,19 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { type PerspectiveCamera, Vector3 } from 'three';
 import { latLonToVector3 } from '@/lib/geo/wgs84';
 import { useGame } from '@/store/gameStore';
+import { useCompact } from '@/lib/device';
 
 /** Closest the camera may get to the globe centre (globe radii): ~38 km altitude, close enough to tell a fire cluster apart. */
 const MIN_DISTANCE = 1.006;
+/** Beside live feeds the mission panel covers this much (px) of the left of a narrower globe. */
+const PANEL = 312;
 
 /** Orbit camera that flies smoothly to scenario centres and selected entities. */
 export function CameraRig() {
   const controls = useRef<OrbitControlsImpl>(null);
-  const { camera } = useThree();
+  const { camera, size } = useThree();
+  const compact = useCompact();
+  const beside = useGame((s) => s.feeds.length > 0) && !compact;
   const request = useGame((s) => s.cameraRequest);
   const target = useRef<Vector3 | null>(null);
 
@@ -21,6 +26,13 @@ export function CameraRig() {
     if (!request) return;
     target.current = latLonToVector3(request.lat, request.lon, 0).normalize().multiplyScalar(request.distance);
   }, [request]);
+
+  // Centre the view in what the panel leaves free, so opening a feed doesn't slide the fires underneath it.
+  useEffect(() => {
+    const cam = camera as PerspectiveCamera;
+    if (beside) cam.setViewOffset(size.width, size.height, -PANEL / 2, 0, size.width, size.height);
+    else cam.clearViewOffset();
+  }, [camera, beside, size]);
 
   useFrame((_, dt) => {
     const t = target.current;
