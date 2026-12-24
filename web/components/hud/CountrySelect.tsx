@@ -10,6 +10,7 @@ import { carrierArtUrl, droneArtUrl, insigniaUrl, portraitUrl } from '@/lib/conf
 import { TeamImage } from './TeamImage';
 import { Flag } from './Flag';
 import { MissionBriefing } from './MissionBriefing';
+import { openHowTo } from './HowToPlay';
 
 const ArmoryViewer = dynamic(() => import('./ArmoryViewer').then((m) => m.ArmoryViewer), { ssr: false });
 
@@ -182,6 +183,7 @@ export function CountrySelect() {
             <span className="step-pill">STEP 2 / 3</span>
             <span className="cs__deploy-title">CHOOSE A {f.country.toUpperCase()} CAMPAIGN</span>
             <span className="cs__deploy-sub">or pick another nation</span>
+            <button className="howto-cta" onClick={openHowTo}>▶ HOW TO PLAY</button>
           </div>
           <div className="cs__deploy-row">
             {campaigns.map((s) => (

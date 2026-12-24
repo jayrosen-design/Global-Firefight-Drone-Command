@@ -8,6 +8,7 @@ import { forInput } from '@/lib/device';
 import { Flag } from './Flag';
 import { FleetGrid, fireStatus, sendToNearest } from './BottomBar';
 import { LogEntries } from './MissionLog';
+import { openHowTo } from './HowToPlay';
 import { MissionProgress, nextStep, showFire, useGlobeKeys, useProgress } from './MissionPanel';
 import { FullscreenButton, Sheet } from './Sheet';
 import { clock } from './TopBar';
@@ -74,6 +75,7 @@ export function CompactHud({ split }: { split: boolean }) {
       {open === 'menu' && (
         <Sheet title="MENU" onClose={close}>
           <div className="sheet__actions">
+            <button className="btn btn--primary" onClick={() => { close(); openHowTo(); }}>▶ HOW TO PLAY</button>
             <button className={`btn ${showLive ? 'btn--active' : ''}`} onClick={() => toggleLiveFeed()}>LIVE NASA HOTSPOTS {showLive ? 'ON' : 'OFF'}</button>
             <FullscreenButton />
             <button className="btn" onClick={backToMenu}>CAMPAIGN SELECT</button>

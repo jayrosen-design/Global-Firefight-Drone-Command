@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url';
 //   NEXT_PUBLIC_DISABLE_3D_TILES=1 next build && next start -p 3002
 //   node scripts/trailer/capture.mjs [shot …]     (no arguments: everything; shots are independent, so run several at once)
 //   bash scripts/trailer/encode.sh                (needs ffmpeg)
+// howto.mjs, beside this file, records the how-to-play video with the same rig.
 // Needs playwright-core and a Chromium (CHROMIUM_PATH). Set BASE to point at another server.
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.BASE ?? 'http://localhost:3002/play';
-const FPS = 24;
+export const FPS = 24;
 const VCLOCK = fs.readFileSync(path.join(HERE, 'vclock.js'), 'utf8');
 
 const STYLE = `
@@ -26,9 +27,9 @@ const STYLE = `
   #tr-card .t2 { font: 700 26px/1 'JetBrains Mono', monospace; letter-spacing: 0.5em; color: #ffc26b; margin-top: 18px; }
   #tr-card .t3 { font: 500 18px/1.6 'JetBrains Mono', monospace; color: rgba(255,255,255,0.88); margin-top: 32px; text-shadow: 0 1px 4px #000; }`;
 
-class Rig {
+export class Rig {
   static async open({ w = 1280, h = 720, dpr = 1, tier = 'high', phone = false } = {}) {
-    const r = new Rig();
+    const r = new this();
     r.browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
     r.page = await r.browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: phone, hasTouch: phone });
     r.errors = [];
@@ -36,7 +37,7 @@ class Rig {
     r.heading = 0;
     r.page.on('pageerror', (e) => r.errors.push(e.message));
     await r.page.addInitScript(VCLOCK);
-    await r.page.addInitScript(`localStorage.setItem('gf-graphics','${tier}')`);
+    await r.page.addInitScript(`localStorage.setItem('gf-graphics','${tier}'); localStorage.setItem('gf-howto','seen')`);
     await r.page.goto(BASE, { waitUntil: 'load', timeout: 60000 });
     await r.page.waitForFunction(() => window.__game?.getState().feed, null, { timeout: 60000 });
     await r.page.addStyleTag({ content: STYLE });
@@ -146,7 +147,7 @@ class Rig {
 }
 
 const pct = (x) => Math.max(0, Math.min(1, x));
-const ease = (x) => pct(x) ** 2 * (3 - 2 * pct(x));
+export const ease = (x) => pct(x) ** 2 * (3 - 2 * pct(x));
 const globe = async (r, lat, lon, d) => r.run((c) => window.__game.setState({ cameraRequest: { lat: c[0], lon: c[1], distance: c[2], nonce: Math.random() } }), [lat, lon, d]);
 const sortie = (r, ids) => r.run((n) => { for (const f of [...window.__game.getState().fires].sort((a, b) => b.frp - a.frp).slice(0, n)) window.__game.getState().dispatchTo(f.id); }, ids);
 
@@ -330,4 +331,4 @@ async function still(id) {
 }
 
 const ids = process.argv.slice(2);
-for (const id of ids.length ? ids : [...Object.keys(SHOTS), ...Object.keys(STILLS)]) await (SHOTS[id] ? record(id) : still(id));
+if (process.argv[1] === fileURLToPath(import.meta.url)) for (const id of ids.length ? ids : [...Object.keys(SHOTS), ...Object.keys(STILLS)]) await (SHOTS[id] ? record(id) : still(id));

@@ -135,6 +135,22 @@ conditions, and your force. Text lives in `web/lib/config/campaignStories.ts`.
   `web/scripts/press/scenes.js` draws each scene on a canvas and screens it into newsprint dots;
   `node web/scripts/press/render.mjs` (needs `playwright-core` and Chromium) writes `web/public/campaigns/<id>.png`.
 
+### How-to-play video
+
+**▶ [Watch how to play (27 seconds)](web/public/media/howto-desktop.mp4)** · [phone version](web/public/media/howto-phone.mp4)
+
+![How-to-play video: the goal, sending drones, flying one and refilling](web/docs/screenshots/18-how-to-play.webp)
+
+A short silent video with captions covers the whole loop: the goal, click a fire, click it again until it is out, take over a
+drone, drop, refill. It opens by itself over a player's first mission, with the game paused behind it, and never again after that
+(remembered as `gf-howto` in the browser). **▶ HOW TO PLAY** brings it back: beside the campaigns on the select screen, in the
+mission panel on the globe, and in the **☰** menu on a phone. Drone Blitz doesn't show it.
+
+There are three cuts, so the controls on screen are the player's own: mouse and keys, phone upright and phone sideways. `HowToPlay`
+in `web/components/hud` picks one and downloads nothing until it opens. `web/scripts/trailer/howto.mjs` records them from one real
+mission with real clicks, taps and key presses; `howto.sh`, beside it, encodes them. The wording is in `howto.mjs`, and again as text for
+screen readers in `HowToPlay.tsx`: change both together.
+
 ### Controls
 
 | Global RTS | Tactical drone |
@@ -225,7 +241,7 @@ Rotors, wind, fire and cues are synthesised in the browser with Web Audio (`lib/
   out, **MISSION FAILED** if less than 25% of the property at risk is still standing or the budget runs out with fires
   burning. `END MISSION` still ends early.
 - **Mission panel** (top left) tracks fires out, property standing (with the 25% fail line), each objective's live
-  status with a one-line "how", and a **NEXT** hint that says what to do right now.
+  status with a one-line "how", and a **NEXT** hint that says what to do right now. **▶ HOW TO PLAY** there replays the video.
 - **Any drop holds a fire** from spreading for a while, so keeping drones on it pays off. Retardant (USA, AUS) also
   contains it for good. A fire counts as out below 8% of its starting size.
 - Drones only launch at fires within range (the round trip must fit the battery). If none can reach, the comms log says
@@ -236,7 +252,7 @@ Rotors, wind, fire and cues are synthesised in the browser with Web Audio (`lib/
 #### Split view: live feeds
 
 Click any point on the globe (bare ground, a FIRMS hotspot, a campaign fire or an EONET beacon) to open a **live
-feed** window on the right. The globe shrinks to the larger left pane and keeps running the game; feeds are read-only
+feed** window on the right. The globe shrinks to the larger left pane, recentred beside the mission panel, and keeps running the game; feeds are read-only
 spectator views of the same simulation.
 
 - Up to **4 feeds** at once; opening a 5th closes the oldest. Clicking within 12 km of an open feed re-focuses it.
@@ -333,6 +349,7 @@ flowchart TB
       TST["Toasts<br/>FIRE OUT / mission result banners"]
       LOG["MissionLog"]
       MENU["CountrySelect → MissionBriefing<br/>nation · campaign bar · newspaper front page + brief"]
+      HOW["HowToPlay<br/>video over the first mission, or from a button<br/>one cut each for mouse, phone upright, phone sideways"]
       THUD["TacticalHUD<br/>gauges · hit readout · radar · prompts<br/>sensor, graphics and sound switches"]
       CHUD["CompactHud · Sheet<br/>phones: status chip, unit card, pull-up sheets<br/>instead of TopBar, BottomBar, panel and log"]
       TCH["TouchControls<br/>stick · DROP · climb · LIFT"]
@@ -785,11 +802,11 @@ components/world/         The burning world: ground, forest, water, sky, town, f
 components/render/        HDR pipelines for the drone view and the globe, and the quality governor
 components/tactical/      Drone view: scene, terrain provider, survivors, player DroneController
 components/models/        Drone & 6x6 carrier meshes per nation
-scripts/trailer/          Trailer, clip and screenshot capture (capture.mjs, encode.sh)
+scripts/trailer/          Trailer, clip and screenshot capture (capture.mjs, encode.sh); how-to-play video (howto.mjs, howto.sh)
 components/blitz/         Drone Blitz: select screen with the 3D hangar, HUD and result card
 lib/engine/blitz.ts       Drone Blitz rules: arena, drone tuning, clocks, scoring, medals, saved bests
 components/hud/           TopBar, BottomBar, MissionLog, MissionPanel, Toasts, CountrySelect + ArmoryViewer + MissionBriefing, TacticalHUD, Debrief;
-                          CompactHud + Sheet (phones), TouchControls
+                          CompactHud + Sheet (phones), TouchControls, HowToPlay (video)
 ```
 
 #### Economic model
@@ -818,6 +835,7 @@ source is vendored.
 `npm run dev` · `npm run build` · `npm run start` · `npm run lint` · `npm run typecheck`
 
 `node scripts/trailer/capture.mjs` and `bash scripts/trailer/encode.sh` re-record the trailer, clips and screenshots (see the header of `capture.mjs`).
+`node scripts/trailer/howto.mjs` and `bash scripts/trailer/howto.sh` do the same for the how-to-play video.
 
 `node scripts/press/render.mjs` regenerates the campaign briefing press illustrations (see *Campaign flow and briefings*).
 

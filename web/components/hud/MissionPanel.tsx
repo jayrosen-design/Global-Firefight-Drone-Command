@@ -5,6 +5,7 @@ import { useGame, DEFEAT_PROPERTY_FRAC } from '@/store/gameStore';
 import { FLEETS } from '@/lib/config/fleets';
 import { objectiveDone, objectiveHint } from '@/lib/engine/objectives';
 import { forInput } from '@/lib/device';
+import { openHowTo } from './HowToPlay';
 
 type GameSnapshot = ReturnType<typeof useGame.getState>;
 
@@ -84,7 +85,10 @@ export function MissionPanel() {
           <span className="coach__tag">NEXT</span> {hint.text}
           {hint.fireId && <button className="btn btn--xs pointer-events-auto ml-1" onClick={() => showFire(hint.fireId!)}>SHOW</button>}
         </div>
-        <div className="touch:hidden mt-1 text-[10px] text-white/40">SPACE pause · 1 2 3 speed · ESC clear · drag to orbit</div>
+        <div className="mt-2 flex items-center gap-2 text-[10px] text-white/40">
+          <button className="btn btn--xs pointer-events-auto shrink-0" onClick={openHowTo}>▶ HOW TO PLAY</button>
+          <span className="touch:hidden">SPACE pause · 1 2 3 speed · ESC clear · drag to orbit</span>
+        </div>
       </div>
     </aside>
   );

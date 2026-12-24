@@ -12,6 +12,7 @@ import { CountrySelect } from './hud/CountrySelect';
 import { Debrief } from './hud/Debrief';
 import { TacticalHUD } from './hud/TacticalHUD';
 import { CompactHud } from './hud/CompactHud';
+import { HowToPlay } from './hud/HowToPlay';
 import { useCompact } from '@/lib/device';
 import { FeedPanel } from './feeds/FeedPanel';
 import { BlitzHUD } from './blitz/BlitzHUD';
@@ -79,6 +80,7 @@ export function CommandCenter({ blitz = false }: { blitz?: boolean }) {
       {mode === 'tactical' && (inBlitz ? <BlitzHUD /> : <TacticalHUD />)}
       {mode === 'menu' && <CountrySelect />}
       {mode === 'debrief' && <Debrief />}
+      <HowToPlay />
     </main>
   );
 }

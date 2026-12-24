@@ -440,6 +440,23 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 3p
 }
 @keyframes sheetIn { from { transform: translateX(40px); opacity: 0; } }
 
+/* How-to-play video. It keeps its shape at any size: as wide as the screen allows, or as tall. */
+.howto-cta { margin-left: auto; padding: 8px 16px; border-radius: 99px; background: #fff; color: #08111a; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; white-space: nowrap; }
+.howto-cta:hover { background: #ffc26b; }
+.howto-cta:focus-visible, .howto__go:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+.howto { position: fixed; inset: 0; width: fit-content; max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--cyan); border-radius: 12px; background: #08111a; color: #fff; overflow: hidden; overscroll-behavior: contain; pointer-events: auto; }
+.howto::backdrop { background: rgba(0,0,0,0.8); overflow: hidden; overscroll-behavior: contain; }
+.howto__body { outline: none; }
+.howto__video { display: block; width: min(1200px, 94vw, (100dvh - 100px) * var(--ratio)); height: auto; }
+.howto__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px max(10px, env(safe-area-inset-bottom, 0px)); }
+.howto__foot h1 { font-size: 13px; font-weight: 800; letter-spacing: 0.2em; }
+.howto__go { min-width: 132px; min-height: 44px; padding: 0 20px; border-radius: 8px; background: #ff8a3d; color: #1c0a00; font-size: 15px; font-weight: 900; letter-spacing: 0.08em; }
+.howto--phone .howto__video { width: min(98vw, (100dvh - 70px) * var(--ratio)); }
+.howto--sideways .howto__body { display: flex; }
+.howto--sideways .howto__video { width: min(96vw - 140px, (100dvh - 6px) * var(--ratio)); }
+.howto--sideways .howto__foot { flex-direction: column; width: 124px; padding: 14px 10px; text-align: center; }
+.howto--sideways .howto__go { min-width: 0; width: 100%; padding: 0; }
+
 /* Globe HUD on phones: one row on top, one at the bottom, map in between */
 .chud { position: absolute; inset: 0; z-index: 20; display: grid; grid-template: 'chip time' auto 'tip tip' auto '. .' 1fr 'foot foot' auto / minmax(0, 1fr) auto; gap: 8px; pointer-events: none;
   padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
@@ -521,6 +538,8 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 3p
   .cs__deploy { order: 1; margin-top: 10px; }
   .cs__deploy-head { flex-wrap: wrap; row-gap: 4px; }
   .cs__deploy-title { font-size: 13px; letter-spacing: 0.08em; }
+  .cs__deploy-head .step-pill { order: -2; }
+  .cs__deploy-head .howto-cta { order: -1; }
   .cs__deploy-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
   .mission-card:not(.mission-card--free) { grid-template-columns: 84px minmax(0, 1fr); }
   .mission-card__img { width: 84px; }
