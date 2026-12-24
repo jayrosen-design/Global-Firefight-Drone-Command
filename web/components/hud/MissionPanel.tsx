@@ -78,16 +78,16 @@ export function MissionPanel() {
   const hint = useGame(useShallow(nextStep));
   useGlobeKeys();
   return (
-    <aside className="pointer-events-none absolute left-3 top-[92px] z-20 w-[300px] max-w-[38vw]">
-      <div className="glass px-3 py-2">
+    <aside className="pointer-events-none absolute left-3 top-[92px] z-20 w-[300px] max-w-[38vw] short:w-[340px]">
+      <div className="glass flex flex-col px-3 py-2">
         <MissionProgress />
-        <div className="coach">
+        <div className="coach short:order-first">
           <span className="coach__tag">NEXT</span> {hint.text}
           {hint.fireId && <button className="btn btn--xs pointer-events-auto ml-1" onClick={() => showFire(hint.fireId!)}>SHOW</button>}
         </div>
-        <div className="mt-2 flex items-center gap-2 text-[10px] text-white/40">
+        <div className="mt-2 flex items-center gap-2 text-[10px] text-white/40 short:order-first short:mb-2">
           <button className="btn btn--xs pointer-events-auto shrink-0" onClick={openHowTo}>▶ HOW TO PLAY</button>
-          <span className="touch:hidden">SPACE pause · 1 2 3 speed · ESC clear · drag to orbit</span>
+          <span className="touch:hidden short:hidden">SPACE pause · 1 2 3 speed · ESC clear · drag to orbit</span>
         </div>
       </div>
     </aside>

@@ -447,7 +447,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 3p
 .howto { position: fixed; inset: 0; width: fit-content; max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--cyan); border-radius: 12px; background: #08111a; color: #fff; overflow: hidden; overscroll-behavior: contain; pointer-events: auto; }
 .howto::backdrop { background: rgba(0,0,0,0.8); overflow: hidden; overscroll-behavior: contain; }
 .howto__body { outline: none; }
-.howto__video { display: block; width: min(1200px, 94vw, (100dvh - 100px) * var(--ratio)); height: auto; }
+.howto__video { display: block; margin: 0 auto; width: min(1200px, 94vw, (100dvh - 100px) * var(--ratio)); height: auto; }
 .howto__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px max(10px, env(safe-area-inset-bottom, 0px)); }
 .howto__foot h1 { font-size: 13px; font-weight: 800; letter-spacing: 0.2em; }
 .howto__go { min-width: 132px; min-height: 44px; padding: 0 20px; border-radius: 8px; background: #ff8a3d; color: #1c0a00; font-size: 15px; font-weight: 900; letter-spacing: 0.08em; }
@@ -586,6 +586,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 3p
     .cs__stage { flex: 1 0 100%; }
   }
 }
+@media (min-width: 700px) { .cs__deploy-head .howto-cta { order: 0; } }
 @media (orientation: portrait) {
   @screen compact {
     .globe-area { transition: none; }
@@ -824,7 +825,7 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 3p
 
 @screen touch {
   .bzr__actions kbd { display: none; }
-  .btn, .fhud__seg button { min-height: 44px; }
+  .btn, .howto-cta, .fhud__seg button { min-height: 44px; }
   .btn--xs { min-width: 44px; }
   /* A long press on DROP or a drag across the globe must not select text, zoom or open a menu. */
   .game { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

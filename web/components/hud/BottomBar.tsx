@@ -24,7 +24,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
   const airborne = drones.length > 0;
 
   return (
-    <footer className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex items-end gap-2 p-3">
+    <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end gap-2 p-3 [&>*]:pointer-events-auto">
       {/* Selected unit (beside live feeds, only once something is selected: the globe needs the room) */}
       <div className={`glass px-4 py-3 ${compact ? `w-[340px] shrink-0 ${carrier || fire || drone ? '' : 'hidden'}` : 'min-w-[340px] max-w-[460px]'}`}>
         {carrier && (() => {
@@ -44,7 +44,7 @@ export function BottomBar({ compact = false }: { compact?: boolean }) {
                 <Kv k="DEPLOY COST" v={fmtUSD(f.costs.deploymentUSD)} />
                 <Kv k="POSITION" v={`${carrier.lat.toFixed(2)}°, ${carrier.lon.toFixed(2)}°`} />
               </div>
-              <div className={`mt-2 flex-wrap gap-1 ${compact ? 'hidden' : 'flex'}`}>
+              <div className={`mt-2 flex-wrap gap-1 ${compact ? 'hidden' : 'flex short:hidden'}`}>
                 {f.drone.abilities.map((a) => (
                   <span key={a.id} className="chip" title={a.description}>{a.name}</span>
                 ))}

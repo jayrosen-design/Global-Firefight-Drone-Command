@@ -5,7 +5,7 @@ const config: Config = {
   content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      screens: { compact: { raw: SCREENS.compact }, touch: { raw: SCREENS.touch } },
+      screens: { compact: { raw: SCREENS.compact }, touch: { raw: SCREENS.touch }, short: { raw: SCREENS.short } },
       colors: {
         ember: '#ff5a1f',
         cyan: { glow: '#5ef2ff' },

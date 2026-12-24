@@ -147,8 +147,8 @@ drone, drop, refill. It opens by itself over a player's first mission, with the 
 mission panel on the globe, and in the **☰** menu on a phone. Drone Blitz doesn't show it.
 
 There are three cuts, so the controls on screen are the player's own: mouse and keys, phone upright and phone sideways. `HowToPlay`
-in `web/components/hud` picks one and downloads nothing until it opens. `web/scripts/trailer/howto.mjs` records them from one real
-mission with real clicks, taps and key presses; `howto.sh`, beside it, encodes them. The wording is in `howto.mjs`, and again as text for
+in `web/components/hud` picks one and downloads nothing until it opens. `web/scripts/trailer/howto.mjs` records them in the
+Camp Ridge Complex mission with real clicks, taps and key presses; `howto.sh`, beside it, encodes them. The wording is in `howto.mjs`, and again as text for
 screen readers in `HowToPlay.tsx`: change both together.
 
 ### Controls
@@ -190,6 +190,9 @@ The game plays upright or sideways, and can be turned mid-flight. On a small scr
 the folded HUD; any touch screen gets the flying controls. Phones draw every graphics tier at 1.6× the resolution in the table below,
 since their picture has far fewer pixels. **☰ → FULL SCREEN** hides the browser's own bars; the button is left out where the browser
 doesn't offer that.
+
+`short`, in the same file, is for low desktop windows such as a small laptop's: the **NEXT** hint and **▶ HOW TO PLAY** move to the top of
+the mission panel, and the shortcut line and ability tags are left out, so the panels don't cover them.
 
 #### Flying a sortie
 
@@ -795,7 +798,7 @@ lib/sim/                  Wildfire automaton, flight model, particle pool and dr
 lib/render/               Quality tiers, shared passes and GLSL, atmospheres per campaign, trees, vehicle models
 lib/audio.ts              Synthesised rotor, wind, fire and cue sounds
 lib/gamepad.ts            Game controller sticks, buttons and rumble
-lib/breakpoints.ts        Which screens get the phone layout and the touch controls
+lib/breakpoints.ts        Which screens get the phone layout, the touch controls and the low-window layout
 lib/device.ts             The same two questions for components, and tips reworded for touch
 lib/touchStick.ts         On-screen stick position, written by the HUD and read by the flight loop
 components/world/         The burning world: ground, forest, water, sky, town, flames, smoke, particles

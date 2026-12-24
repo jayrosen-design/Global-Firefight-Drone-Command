@@ -50,7 +50,7 @@ const STYLE = (band) => `
   .ht-ring { position: fixed; z-index: 9994; pointer-events: none; border: 4px solid #fff; border-radius: 50%; box-shadow: 0 0 12px #000; }
   .ht-thumb { position: fixed; z-index: 9995; pointer-events: none; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,0.4); border: 2px solid #fff; box-shadow: 0 0 12px rgba(0,0,0,0.6); }
   @media (max-width: 500px) { #ht-band { padding: 0 14px; gap: 12px; } #ht-text { font-size: 23px; } #ht-text small { font-size: 16px; } }
-  @media (max-height: 500px) { #ht-n { min-width: 38px; height: 38px; } #ht-text { display: flex; align-items: baseline; gap: 14px; font-size: 20px; white-space: nowrap; } #ht-text small { margin: 0; font-size: 15px; } }`;
+  @media (max-height: 500px) { #ht-n { min-width: 38px; height: 38px; } #ht-text { font-size: 20px; line-height: 1.2; } #ht-text small { margin: 0; font-size: 15px; } }`;
 const ARROW = '<svg width="34" height="44" viewBox="0 0 17 22"><path d="M1 1v16l4-3.6 2.6 6.2 3-1.3L8 12.3h5.6z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 
 /** The trailer's rig with a caption band, a pointer to watch and, on a phone, real thumbs on the on-screen controls instead of keys. */
@@ -149,13 +149,16 @@ class Lesson extends Rig {
     this.lean = want.map((v, i) => was[i] + (v - was[i]) * 0.35);
     const next = new Map([[1, [pads.stick[0] + this.lean[0] * 50, pads.stick[1] + this.lean[1] * 50]]]);
     const button = [' ', 'q', 'e'].find((k) => held.has(k));
-    if (button) next.set(button === ' ' ? 2 : 3, pads[button]);
+    if (button) next.set({ ' ': 2, q: 3, e: 4 }[button], pads[button]);
     const send = (type, points) => this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, [x, y]]) => ({ id, x, y })) });
-    if (!this.touches.size) {
-      this.touches = new Map([[1, pads.stick]]);
-      await send('touchStart', this.touches);
+    // DevTools can only lift every finger at once, so to lift one the stick is let go and taken again before the next frame.
+    if ([...this.touches.keys()].some((id) => !next.has(id))) {
+      await send('touchEnd', []);
+      this.touches.clear();
     }
-    await send([...next.keys()].some((id) => !this.touches.has(id)) ? 'touchStart' : 'touchMove', next); // lifting one finger is a move without it
+    if (!this.touches.size) await send('touchStart', [[1, pads.stick]]);
+    await send('touchMove', [[1, next.get(1)], ...[...next].filter(([id]) => id !== 1 && this.touches.has(id))]);
+    if ([...next.keys()].some((id) => id !== 1 && !this.touches.has(id))) await send('touchStart', next);
     this.touches = next;
     await this.run((pts) => {
       document.querySelectorAll('.ht-thumb').forEach((e) => e.remove());
@@ -188,7 +191,7 @@ const TAKES = {
   },
   drop: async (r) => {
     await r.tactical(MISSION);
-    await r.until((t) => t.near < 330, { alt: 95 });
+    await r.until((t) => t.near < (r.phone ? 130 : 200), { alt: 95, drop: false });
     await r.say(4, r.cut.drop, true);
     await r.film(6.2, () => r.fly({ alt: 95 }));
   },
@@ -204,7 +207,7 @@ const TAKES = {
 const all = Object.keys(CUTS).flatMap((cut) => Object.keys(TAKES).map((take) => `${cut}-${take}`));
 for (const id of process.argv.length > 2 ? process.argv.slice(2) : all) {
   const [cut, take] = id.split('-'), t0 = Date.now();
-  const r = await Lesson.open({ ...CUTS[cut].screen, tier: take === 'globe' ? 'medium' : 'high' });
+  const r = await Lesson.open({ ...CUTS[cut].screen, tier: cut === 'desktop' && take !== 'globe' ? 'high' : 'medium' });
   await r.start(cut, take);
   await TAKES[take](r);
   console.log(`${id}: ${r.n} frames, ${((Date.now() - t0) / 1000).toFixed(0)} s${r.errors.length ? ` ERRORS ${r.errors[0]}` : ''}`);
