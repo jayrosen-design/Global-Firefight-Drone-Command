@@ -2,7 +2,7 @@
 
 **🚧 Work in Progress - NDIA Hackathon Project 🚧**
 
-[![Gameplay trailer preview, click to watch: a drop on the Camp Fire front, and a fire going out](web/docs/trailer/teaser.gif)](web/docs/trailer/global-firefight-trailer.mp4)
+[![Gameplay trailer preview, click to watch: a fire front, drones launching, a drop, a night swarm and a fire going out](web/docs/trailer/teaser.webp)](web/docs/trailer/global-firefight-trailer.mp4)
 
 **▶ [Watch the trailer (1:02)](web/docs/trailer/global-firefight-trailer.mp4)** · **[Play it in your browser](https://globalfirefight.vercel.app)** · [How to play (27 seconds)](web/public/media/howto-desktop.mp4) · [Screenshots](#screenshots)
 

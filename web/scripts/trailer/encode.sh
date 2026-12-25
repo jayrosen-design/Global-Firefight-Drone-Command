@@ -29,8 +29,8 @@ join "${SHOTS[@]}"
 x264 format=yuv420p 22 2600k "$M/trailer.mp4" & vp9 format=yuv420p 34 1900k "$M/trailer.webm" & wait
 cp "$M/trailer.mp4" "$D/global-firefight-trailer.mp4"
 $FF -i "$F/title/f0050.jpg" -q:v 3 "$M/trailer-poster.jpg"
-join pilot out
-$FF -f concat -safe 0 -i "$T/list" -vf "hqdn3d=4:3:9:9,fps=10,scale=480:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" "$D/teaser.gif"
+# README preview: a few seconds each of the front, dispatch, piloting, the night swarm and a fire going out.
+$FF -i "$M/trailer.mp4" -an -vf "select='between(t,5.5,8)+between(t,16,18.5)+between(t,28,31.2)+between(t,38,40.2)+between(t,51,54)',setpts=N/24/TB,hqdn3d=3:2:8:8,fps=12,scale=960:-2:flags=lanczos" -c:v libwebp_anim -loop 0 -quality 60 -compression_level 6 "$D/teaser.webp"
 
 for p in "$F"/stills/*.png; do $FF -i "$p" -c:v libwebp -quality 86 "$S/$(basename "$p" .png).webp"; done
 # Only the stills the landing page shows.
