@@ -2,6 +2,10 @@
 
 **🚧 Work in Progress - NDIA Hackathon Project 🚧**
 
+[![Gameplay trailer preview, click to watch: a drop on the Camp Fire front, and a fire going out](web/docs/trailer/teaser.gif)](web/docs/trailer/global-firefight-trailer.mp4)
+
+**▶ [Watch the trailer (1:02)](web/docs/trailer/global-firefight-trailer.mp4)** · **[Play it in your browser](https://globalfirefight.vercel.app)** · [How to play (27 seconds)](web/public/media/howto-desktop.mp4) · [Screenshots](#screenshots)
+
 Dual-mode RTS and third-person tactical firefighting simulation driven by live NASA fire data. This repository holds two builds:
 
 - **[Web prototype](#web-prototype-god-eye-fork)** in [`web/`](web/) — Next.js 14 + Three.js / React Three Fiber, playable in the browser (documented below, with screenshots and architecture diagrams).
@@ -9,48 +13,54 @@ Dual-mode RTS and third-person tactical firefighting simulation driven by live N
 
 ## Web Prototype (God Eye fork)
 
-**▶ [Watch the gameplay trailer (1:02)](web/docs/trailer/global-firefight-trailer.mp4)**
-
-![Gameplay teaser: a drop on the Camp Fire front, and a fire going out](web/docs/trailer/teaser.gif)
-
-The trailer is scripted play, recorded shot by shot from the running game: `web/scripts/trailer/capture.mjs` flies the drone
-through real key presses and steps the game on a virtual clock, so slow software rendering still records smooth 24 fps footage.
-
 Dual-mode RTS / third-person tactical firefighting simulation on a live NASA fire globe.
 Built with Next.js 14 (App Router), TypeScript, Tailwind, Zustand, Three.js r170 and React Three Fiber.
 
 Two ways to play: the **campaign** (command carriers and drones from the globe, take the stick when you like) and
 **[Drone Blitz](#drone-blitz)** (one drone, one clock, put out every fire in the area).
 
+The trailer above is scripted play, recorded shot by shot from the running game: `web/scripts/trailer/capture.mjs` flies the drone
+through real key presses and steps the game on a virtual clock, so slow software rendering still records smooth 24 fps footage.
+
 ### Screenshots
 
 ![A retardant drop on the Currowan megafire front](web/docs/screenshots/05-tactical-drop.webp)
 
-| Drone Blitz: pick a drone and a fire | Drone Blitz: every fire out before the clock |
+| Landing page | Pick a nation and a campaign |
 | --- | --- |
-| ![Drone Blitz select screen with a 3D drone on a lit pad](web/docs/screenshots/15-blitz-select.webp) | ![Drone Blitz in flight with a countdown clock](web/docs/screenshots/16-blitz-flight.webp) |
+| ![Landing page with the trailer and PLAY DEMO button](web/docs/screenshots/20-landing-page.webp) | ![Country select with the drone, carrier, crew and campaigns](web/docs/screenshots/01-campaign-menu.webp) |
 
-| Run-in on the Camp Fire | Night swarm over Chongqing |
+| Mission briefing, with that fire's front page | Free play: fire hotspots worldwide |
 | --- | --- |
-| ![Tactical view of the Camp Fire](web/docs/screenshots/04-tactical-standard.webp) | ![Three drones over burning hills at night](web/docs/screenshots/10-night-swarm.webp) |
+| ![Briefing beside an in-game newspaper about the Camp Fire](web/docs/screenshots/19-mission-briefing.webp) | ![Globe with fires across Africa and Europe](web/docs/screenshots/02-global-rts-freeplay.webp) |
 
-| Refilling from the river | Split view: globe, drone cam, thermal and carrier feeds |
+| Sending drones: Black Summer | Split view: globe, drone cam, thermal and carrier feeds |
 | --- | --- |
-| ![A drone skimming a river to fill its tank](web/docs/screenshots/11-river-scoop.webp) | ![Split view](web/docs/screenshots/09-split-view-feeds.webp) |
+| ![Four sorties leaving a carrier for the New South Wales fires](web/docs/screenshots/03-rts-dispatch.webp) | ![Globe beside three live feeds](web/docs/screenshots/09-split-view-feeds.webp) |
+
+| Flying it yourself: run-in on the Camp Fire | Night swarm over Chongqing |
+| --- | --- |
+| ![Drone approaching a fire front](web/docs/screenshots/04-tactical-standard.webp) | ![Three drones over burning hills at night](web/docs/screenshots/10-night-swarm.webp) |
+
+| Refilling from the river | Mission debrief |
+| --- | --- |
+| ![A drone skimming a river to fill its tank](web/docs/screenshots/11-river-scoop.webp) | ![Debrief with an S grade and the money saved](web/docs/screenshots/08-mission-debrief.webp) |
 
 | Thermal (white-hot) | LIDAR point cloud |
 | --- | --- |
 | ![Thermal view](web/docs/screenshots/06-tactical-ir-white-hot.webp) | ![LIDAR view](web/docs/screenshots/07-tactical-lidar.webp) |
 
-| Global RTS: free play | RTS dispatch: Black Summer |
+| Drone Blitz: pick a drone and a fire | Drone Blitz: every fire out before the clock |
 | --- | --- |
-| ![Global RTS free play](web/docs/screenshots/02-global-rts-freeplay.webp) | ![RTS dispatch](web/docs/screenshots/03-rts-dispatch.webp) |
+| ![Drone Blitz select screen with a 3D drone on a lit pad](web/docs/screenshots/15-blitz-select.webp) | ![Drone Blitz in flight with a countdown clock](web/docs/screenshots/16-blitz-flight.webp) |
 
-| Country select | Mission debrief |
-| --- | --- |
-| ![Country select](web/docs/screenshots/01-campaign-menu.webp) | ![Mission debrief](web/docs/screenshots/08-mission-debrief.webp) |
+On a phone, upright or sideways:
 
-Captured by the same script on **HIGH** graphics, with the bundled fire dataset (no FIRMS key) and 3D tiles off, so the globe
+| Globe | Drone view | Drone Blitz | Drone view, held sideways |
+| --- | --- | --- | --- |
+| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/17-phone-blitz.webp" alt="Picking a drone for Drone Blitz on a phone" width="200"> | <img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="430"> |
+
+Captured by the same script, on **HIGH** graphics, with the bundled fire dataset (no FIRMS key) and 3D tiles off, so the globe
 shows the bundled NASA Blue Marble rather than streamed imagery.
 
 ### Run
@@ -173,11 +183,8 @@ next mission and `ESC` changes drone.
 
 #### On a phone or tablet
 
-The game plays upright or sideways, and can be turned mid-flight. On a small screen the panels fold away and the view fills it:
-
-| Globe | Drone view | Drone Blitz | Drone view, held sideways |
-| --- | --- | --- | --- |
-| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/17-phone-blitz.webp" alt="Picking a drone for Drone Blitz on a phone" width="200"> | <img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="430"> |
+The game plays upright or sideways, and can be turned mid-flight. On a small screen the panels fold away and the view fills it
+(pictures under [Screenshots](#screenshots)):
 
 | Globe | Drone view |
 | --- | --- |

@@ -294,6 +294,9 @@ const STILLS = {
   '15-blitz-select': [async (r) => { await r.run(() => { const s = window.__game.getState(); s.openBlitz(); s.pickBlitz({ country: 'CAN', missionId: 'fortmcmurray' }); }); await r.page.waitForTimeout(4500); await r.run(() => window.__startManual()); }, 3],
   '16-blitz-flight': [async (r) => { await r.blitz('AUS', 'blacksummer', 2); await r.until((t) => t.near < 150, { drop: false, alt: 74 }); await r.until((t) => t.near < 60, { alt: 74 }); await r.skip(12, 1000 / FPS); }, 4],
   '17-phone-blitz': [async (r) => { await r.run(() => { const s = window.__game.getState(); s.openBlitz(); s.pickBlitz({ country: 'BRA', missionId: 'pantanal' }); }); await r.page.waitForTimeout(4500); await r.run(() => window.__startManual()); }, 3, UPRIGHT],
+  // 18 is a montage of how-to-play frames.
+  '19-mission-briefing': [async (r) => { await r.page.locator('.mission-card').first().click(); await r.page.waitForTimeout(3000); await r.run(() => window.__startManual()); }, 3],
+  '20-landing-page': [async (r) => { await r.page.goto(new URL('/', BASE).href); await r.page.waitForTimeout(9000); await r.run(() => window.__startManual()); }, 3],
 };
 
 async function record(id) {
