@@ -18,7 +18,7 @@ import { DroneController } from './DroneController';
 import { TacticalWorld, useTacticalTerrain } from './TacticalWorld';
 import { useLocalPlacements } from './useLocalPlacements';
 
-function Simulation({ round }: { round?: number }) {
+export function Simulation({ round }: { round?: number }) {
   const tick = useGame((s) => s.tick);
   useFrame((_, dt) => {
     const { blitz } = useGame.getState();

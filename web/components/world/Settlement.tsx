@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three';
+import { UNIT } from '@/lib/engine/firefighter';
 import { patchWorldMaterial } from '@/lib/render/glsl';
 import { riverDistance, RIVER_HALF_WIDTH } from '@/lib/tactical/local';
 import type { LocalStructure } from '@/components/tactical/useLocalPlacements';
@@ -45,7 +46,7 @@ vec3 roof = mix(vec3(0.16, 0.13, 0.12), vec3(0.34, 0.13, 0.09), step(0.6, fract(
 diffuseColor.rgb = mix(wall, roof, vRoof) * (0.8 + 0.3 * texture2D(uNoise, vWp.xz * 0.2 + vWp.y * 0.1).b);
 // Window grid in metres, a few of them still lit.
 vec2 face = abs(vN.x) > abs(vN.z) ? vWp.zy : vWp.xy;
-vec2 cell = vec2(3.4, 3.2), g2 = face / cell, w = abs(fract(g2) - 0.5);
+vec2 cell = vec2(3.4, 3.2) * uUnit, g2 = face / cell, w = abs(fract(g2) - 0.5);
 float win = step(w.x, 0.24) * step(w.y, 0.27) * (1.0 - vRoof) * step(abs(vN.y), 0.3);
 float lit = step(0.52, fract(sin(dot(floor(g2) + id * 77.0, vec2(12.9, 78.2))) * 43758.5));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.04, 0.05), win);
@@ -54,15 +55,16 @@ heat = 0.24 + win * 0.2;`;
 
 interface Placed { x: number; z: number; w: number; d: number; h: number; yaw: number }
 
-function useBuildings(items: Placed[], gable: boolean) {
+function useBuildings(items: Placed[], gable: boolean, unit: number) {
   const world = useWorld();
   const mesh = useMemo(() => {
     const material = patchWorldMaterial(new MeshLambertMaterial(), world.uniforms, {
       key: 'gf-building',
       burnKeep: '0.75',
+      uniforms: { uUnit: { value: unit } },
       vertexPars: 'attribute float aRoof; varying float vRoof; varying vec3 vN; varying vec2 vRoot;',
       vertex: 'vRoof = aRoof; vN = mat3(modelMatrix) * mat3(instanceMatrix) * normal; vRoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;',
-      fragmentPars: 'varying float vRoof; varying vec3 vN; varying vec2 vRoot;',
+      fragmentPars: 'uniform float uUnit; varying float vRoof; varying vec3 vN; varying vec2 vRoot;',
       albedo: ALBEDO,
     });
     const m = new InstancedMesh(buildingGeometry(gable), material, Math.max(1, items.length));
@@ -78,7 +80,7 @@ function useBuildings(items: Placed[], gable: boolean) {
     m.computeBoundingSphere();
     m.castShadow = m.receiveShadow = true;
     return m;
-  }, [world, items, gable]);
+  }, [world, items, gable, unit]);
   useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as MeshLambertMaterial).dispose(); mesh.dispose(); }, [mesh]);
   return mesh;
 }
@@ -95,6 +97,7 @@ export function Settlement({ structures, vision }: { structures: LocalStructure[
   const { houses, blocks } = useMemo(() => {
     const houses: Placed[] = [], blocks: Placed[] = [];
     if (world.real) return { houses, blocks };
+    if (world.site) return { houses: world.site.houses, blocks };
     let rnd = 7919 + structures.length * 13 + world.seed;
     const r = () => ((rnd = (rnd * 9301 + 49297) % 233280) / 233280);
     for (const s of structures) {
@@ -113,8 +116,9 @@ export function Settlement({ structures, vision }: { structures: LocalStructure[
     return { houses, blocks };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, world]);
-  const houseMesh = useBuildings(houses, true);
-  const blockMesh = useBuildings(blocks, false);
+  const unit = world.site ? UNIT : 1;
+  const houseMesh = useBuildings(houses, true, unit);
+  const blockMesh = useBuildings(blocks, false, unit);
   return (
     <group>
       {houses.length > 0 && <primitive object={houseMesh} />}

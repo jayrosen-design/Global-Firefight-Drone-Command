@@ -17,11 +17,11 @@ export interface Civilian {
 }
 
 /** Trapped civilians, waving under green signal smoke; thermal and LIDAR tag them. */
-export function Civilians({ civilians, vision }: { civilians: Civilian[]; vision: VisionMode }) {
+export function Civilians({ civilians, vision, scale = FIGURE_SCALE }: { civilians: Civilian[]; vision: VisionMode; scale?: number }) {
   return (
     <group>
       {civilians.filter((c) => !c.rescued).map((c) => (
-        <CivilianFigure key={c.id} c={c} vision={vision} />
+        <CivilianFigure key={c.id} c={c} vision={vision} scale={scale} />
       ))}
     </group>
   );
@@ -47,7 +47,7 @@ const figure = (() => {
 const FIGURE_SCALE = 2.4; // larger than life, to match the drones
 const SMOKE = [0.16, 0.95, 0.5];
 
-function CivilianFigure({ c, vision }: { c: Civilian; vision: VisionMode }) {
+function CivilianFigure({ c, vision, scale }: { c: Civilian; vision: VisionMode; scale: number }) {
   const g = useRef<Group>(null);
   const terrain = useTacticalTerrain();
   const { pool } = useWorld();
@@ -72,7 +72,7 @@ function CivilianFigure({ c, vision }: { c: Civilian; vision: VisionMode }) {
   });
   return (
     <group ref={g}>
-      <mesh geometry={figure()} material={vehicleMaterial(vision)} scale={FIGURE_SCALE} />
+      <mesh geometry={figure()} material={vehicleMaterial(vision)} scale={scale} />
       {vision !== 'standard' && (
         <Html position={[0, 16, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
           <div className={`hud-label ${vision === 'ir' ? 'hud-label--ir' : 'hud-label--lidar'}`}>

@@ -4,7 +4,7 @@ import { COUNTRY_CODES, FLEETS, fleetUiColor } from '@/lib/config/fleets';
 import { SCENARIOS } from '@/lib/config/scenarios';
 import { CAMPAIGN_STORIES, pressPhotoUrl } from '@/lib/config/campaignStories';
 import { droneArtUrl, flagUrl, insigniaUrl } from '@/lib/config/teamArt';
-import { BLITZ_PATH, PLAY_PATH, REPO_URL, STEAM_PAGE_LIVE, STEAM_URL } from '@/lib/config/site';
+import { BLITZ_PATH, FIREFIGHTER_PATH, PLAY_PATH, REPO_URL, STEAM_PAGE_LIVE, STEAM_URL } from '@/lib/config/site';
 import './landing.css';
 
 export const metadata: Metadata = {
@@ -34,6 +34,7 @@ function Buttons({ size = 'lg' }: { size?: 'lg' | 'md' }) {
         <span aria-hidden>▶</span> PLAY DEMO
       </Link>
       <Link href={BLITZ_PATH} className="lp-btn lp-btn--blitz">DRONE BLITZ</Link>
+      <Link href={FIREFIGHTER_PATH} className="lp-btn lp-btn--blitz">FIREFIGHTER BLITZ</Link>
       <a href={STEAM_URL} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--steam">
         <SteamMark /> WISHLIST ON STEAM
       </a>
@@ -160,10 +161,13 @@ const CONTROLS: [string, string, string][] = [
   ['Drone', 'P · M · H', 'Pause · sound · show or hide the controls'],
   ['Drone', 'Esc', 'Back to the globe'],
   ['Drone', 'Game controller', 'Left stick flies, right stick climbs, A drops, X lifts out, with rumble'],
-  ['Blitz', '← → · ↑ ↓ · Enter', 'Pick a drone · pick a mission · fly'],
-  ['Blitz', 'R · N · Esc', 'Fly again · next mission · pause, or change drone after a round'],
+  ['Blitz', '← → · ↑ ↓ · Enter', 'Pick a drone or firefighter · pick a mission · go'],
+  ['Blitz', 'R · N · Esc', 'Go again · next mission · pause, or pick again after a round'],
+  ['Firefighter', 'W A S D · Shift', 'Run · sprint'],
+  ['Firefighter', 'Mouse, hold the button', 'Aim · spray. Or turn with ← → and hold Space'],
   ['Phone', 'Tap a fire · drag · pinch', 'Send drones · turn · zoom the globe'],
   ['Phone', 'Left thumb · right thumb', 'Fly with the on-screen stick · DROP, climb and descend'],
+  ['Phone', 'On foot', 'Left thumb runs · hold SPRAY with the right and slide it to turn'],
 ];
 
 export default function LandingPage() {
@@ -219,7 +223,7 @@ export default function LandingPage() {
         <div className="lp-brief__item"><span>03</span><h3>Real stakes</h3><p>Scored on property and lives saved against what every sortie, flight minute and litre costs.</p></div>
       </section>
 
-      {/* Drone Blitz */}
+      {/* Blitz */}
       <section className="lp-section" id="blitz">
         <article className="lp-chapter">
           <div className="lp-chapter__media">
@@ -245,6 +249,32 @@ export default function LandingPage() {
               <li>Finish early for <b>silver</b> or <b>gold</b>, and beat your best score on every mission.</li>
             </ul>
             <div className="lp-cta lp-cta--md"><Link href={BLITZ_PATH} className="lp-btn lp-btn--play">PLAY DRONE BLITZ</Link></div>
+          </div>
+        </article>
+        <article className="lp-chapter">
+          <div className="lp-chapter__media">
+            {[
+              ['22-firefighter-blitz.webp', 'Hose on the flames, clock running'],
+              ['21-firefighter-select.webp', 'Six firefighters, seven fires'],
+            ].map(([src, alt]) => (
+              <figure key={src} className="lp-clip">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/media/${src}`} alt={alt} loading="lazy" />
+                <figcaption>{alt}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <div className="lp-chapter__text">
+            <div className="lp-chapter__n">QUICK PLAY</div>
+            <h3>Firefighter Blitz</h3>
+            <p>The same fires, from the ground. One firefighter, one hose and a small patch of burning land: run in, aim, and put out every fire in 45 to 85 seconds.</p>
+            <ul>
+              <li>Brazil’s firefighter runs fastest, the USA’s puts out the most water, China’s reaches furthest and Germany’s stands the most heat.</li>
+              <li>The line <b>runs out of pressure</b> after eight seconds. Let go for a moment and it builds up again.</li>
+              <li>Get close, but not too close: an <b>overheated</b> suit costs you five seconds.</li>
+              <li>Put out the next fire quickly for a <b>combo</b>, and run to <b>green smoke</b> to save a survivor.</li>
+            </ul>
+            <div className="lp-cta lp-cta--md"><Link href={FIREFIGHTER_PATH} className="lp-btn lp-btn--play">PLAY FIREFIGHTER BLITZ</Link></div>
           </div>
         </article>
       </section>

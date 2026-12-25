@@ -1,11 +1,13 @@
 /**
- * Drone Blitz: one drone, one clock, every fire in the area. The rules of the arcade mode, kept apart
- * from the campaign's economy; the game store runs them and the flight view plays them.
+ * Blitz, the arcade mode: one clock, every fire in the area. Drone Blitz is flown and its rules are here;
+ * Firefighter Blitz is played on foot and adds its own in firefighter.ts. Kept apart from the campaign's
+ * economy: the game store runs a round, the 3D view plays it.
  */
 import { FLEETS, SUPPRESSANT_EFFECTIVENESS, type CountryCode } from '@/lib/config/fleets';
 import type { Scenario } from '@/lib/config/scenarios';
 import { createDrone, nextSortie, type DroneUnit } from './DroneUnit';
 import type { Fire } from './fire';
+import { FOOT_MISSIONS } from './firefighter';
 import { siteSeed, toLand, toLocal } from '@/lib/tactical/local';
 
 export const BLITZ = {
@@ -53,6 +55,12 @@ export const BLITZ_MISSIONS: Record<string, { name: string; seconds: number }> =
 };
 export const BLITZ_ORDER = Object.keys(BLITZ_MISSIONS);
 
+/** Who the round is played as. */
+export type BlitzRole = 'drone' | 'firefighter';
+export const blitzMission = (role: BlitzRole, s: Scenario) => (role === 'drone'
+  ? { fires: s.fires.length, seconds: BLITZ_MISSIONS[s.id].seconds }
+  : FOOT_MISSIONS[s.id]);
+
 /** 3 gold, 2 silver, 1 bronze, 0 fires still burning. */
 export type Medal = 0 | 1 | 2 | 3;
 /** Share of the clock that must be left for each medal above bronze. */
@@ -62,6 +70,7 @@ const SILVER = 0.15;
 export interface BlitzRun {
   /** Goes up with every start, so the 3D world knows to light the fires again. */
   id: number;
+  role: BlitzRole;
   country: CountryCode;
   missionId: string;
   phase: 'ready' | 'live' | 'won' | 'lost';
@@ -71,8 +80,12 @@ export interface BlitzRun {
   score: number;
   /** Fires out so far. */
   out: number;
+  /** Drops let go and drops on target; on foot, water sprayed and water that met flame. */
   drops: number;
   hits: number;
+  /** On foot: fires put out in quick succession, and seconds left to add the next. */
+  chain: number;
+  chainLeft: number;
   bestCombo: number;
   rescued: number;
   medal: Medal;
@@ -83,7 +96,7 @@ export interface BlitzRun {
 export const comboOf = (streak: number) => Math.max(1, Math.min(BLITZ.maxCombo, streak));
 export const medalFor = (limit: number, left: number): Medal => (left >= limit * GOLD ? 3 : left >= limit * SILVER ? 2 : 1);
 /** Finish within this many seconds for gold. */
-export const goldSeconds = (missionId: string) => Math.floor(BLITZ_MISSIONS[missionId].seconds * (1 - GOLD));
+export const goldSeconds = (limit: number) => Math.floor(limit * (1 - GOLD));
 
 const RADIUS = 720;
 const FIRE_GAP = 400;
@@ -145,6 +158,8 @@ export function blitzSortie(country: CountryCode, s: Scenario, targetFireId: str
 
 export interface BlitzBest { score: number; medal: Medal; country: CountryCode }
 const KEY = 'gf-blitz';
+/** Each role keeps its own scores. */
+export const bestKey = (role: BlitzRole, missionId: string) => (role === 'drone' ? missionId : `foot:${missionId}`);
 
 export function loadBests(): Record<string, BlitzBest> {
   try {
@@ -154,10 +169,10 @@ export function loadBests(): Record<string, BlitzBest> {
   }
 }
 
-/** Keeps the best score and the best medal for the mission. Returns whether the score is a new record. */
-export function saveBest(missionId: string, run: BlitzBest): boolean {
-  const all = loadBests(), was = all[missionId], record = !was || run.score > was.score;
-  all[missionId] = { ...(record ? run : was), medal: Math.max(run.medal, was?.medal ?? 0) as Medal };
+/** Keeps the best score and the best medal under a `bestKey`. Returns whether the score is a new record. */
+export function saveBest(key: string, run: BlitzBest): boolean {
+  const all = loadBests(), was = all[key], record = !was || run.score > was.score;
+  all[key] = { ...(record ? run : was), medal: Math.max(run.medal, was?.medal ?? 0) as Medal };
   try {
     localStorage.setItem(KEY, JSON.stringify(all));
   } catch {

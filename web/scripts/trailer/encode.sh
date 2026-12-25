@@ -34,7 +34,7 @@ $FF -i "$M/trailer.mp4" -an -vf "select='between(t,5.5,8)+between(t,16,18.5)+bet
 
 for p in "$F"/stills/*.png; do $FF -i "$p" -c:v libwebp -quality 86 "$S/$(basename "$p" .png).webp"; done
 # Only the stills the landing page shows.
-for n in 02-global-rts-freeplay 06-tactical-ir-white-hot 07-tactical-lidar 08-mission-debrief 09-split-view-feeds; do
+for n in 02-global-rts-freeplay 06-tactical-ir-white-hot 07-tactical-lidar 08-mission-debrief 09-split-view-feeds 15-blitz-select 16-blitz-flight 21-firefighter-select 22-firefighter-blitz; do
   $FF -i "$F/stills/$n.png" -vf scale=1600:-2:flags=lanczos -c:v libwebp -quality 84 "$M/$n.webp"
 done
 ls -la "$M" "$D" "$S"

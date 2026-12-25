@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function BlitzPage() {
-  return <CommandCenter blitz />;
+  return <CommandCenter blitz="drone" />;
 }

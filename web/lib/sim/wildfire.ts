@@ -8,6 +8,9 @@
  * front is steered toward the burning mass its FRP implies, so drops made
  * elsewhere (RTS drones) and growth over time show up here, and drops made here
  * put out the exact cells they land on.
+ *
+ * With `free` set there is no steering: the grid itself is the fire. Cells keep burning and spreading at
+ * that rate until water reaches them, which is what a hose on foot needs.
  */
 export interface FireSource {
   id: string;
@@ -65,6 +68,8 @@ export class WildfireSim {
   private readonly stock: Float32Array;
   /** How fast flames die once their fire is out, per second. */
   fade = 0.55;
+  /** Unsteered spread rate, or 0 when the game store decides how big each fire is. */
+  private readonly free: number;
   private readonly heat: Float32Array;
   /** How hard a cell burned before the water that just hit it; fades in about a second. */
   private readonly doused: Float32Array;
@@ -77,11 +82,12 @@ export class WildfireSim {
   private acc = 0;
   private rnd: number;
 
-  constructor(opts: { n: number; cell: number; height: (x: number, z: number) => number; fuel: (x: number, z: number) => number; windDir: [number, number]; windMph: number; seed?: number }) {
+  constructor(opts: { n: number; cell: number; height: (x: number, z: number) => number; fuel: (x: number, z: number) => number; windDir: [number, number]; windMph: number; seed?: number; free?: number }) {
     const { n, cell } = opts;
     this.n = n;
     this.cell = cell;
     this.half = (n * cell) / 2;
+    this.free = opts.free ?? 0;
     const size = n * n;
     this.burn = new Float32Array(size);
     this.fuel = new Float32Array(size);
@@ -207,6 +213,12 @@ export class WildfireSim {
     for (let k = 0; k < nf; k++) {
       const src = sources.find((s) => s.id === this.seeded[k]);
       const target = src && !src.out ? targetMass(src.frp) : 0;
+      if (this.free) {
+        spread[k] = target && this.free;
+        consume[k] = target ? 0.15 : 10;
+        vigor[k] = target ? 1 : 0;
+        continue;
+      }
       const ratio = target > 0 ? this.fronts[k].mass / target : 99;
       spread[k] = target === 0 ? 0 : clamp(1.55 - ratio, 0, 1.25) * (src!.held ? 0.45 : 1);
       consume[k] = target === 0 ? 10 : ratio > 1 ? ratio * ratio : Math.max(0.2, ratio);
@@ -222,7 +234,7 @@ export class WildfireSim {
       if (b > 0) {
         const k = owner[i] - 1;
         const goal = fuel[i] > 0.03 ? Math.min(1, 0.3 + fuel[i] * 0.9) * vigor[k] * (1 - Math.min(1, wet[i])) : 0;
-        b += (goal - b) * STEP * (goal > b ? 1.3 : vigor[k] ? 0.55 : this.fade);
+        b += (goal - b) * STEP * (goal > b ? 1.3 : vigor[k] && !this.free ? 0.55 : this.fade);
         fuel[i] = Math.max(0, fuel[i] - (b * STEP * consume[k]) / FUEL_SECONDS);
         char[i] = Math.min(1, char[i] + b * STEP * 0.22);
         wet[i] = Math.max(0, wet[i] - b * STEP * 0.15);

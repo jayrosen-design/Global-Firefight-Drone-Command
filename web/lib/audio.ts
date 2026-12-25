@@ -1,6 +1,6 @@
 /**
- * Flight audio, synthesised in Web Audio so there is nothing to download: a bed of rotors, wind,
- * fire and spray that follows the aircraft, plus one-shot cues for the moments that matter.
+ * Flight and hose audio, synthesised in Web Audio so there is nothing to download: a bed of rotors, wind,
+ * fire and spray that follows the player, plus one-shot cues for the moments that matter.
  */
 const KEY = 'gf-sound';
 
@@ -27,7 +27,10 @@ export interface FlightSound {
   climb: number;
   /** 0..1, how close and how big the nearest front is. */
   fire: number;
+  /** Water running: the intake hose, or on foot the nozzle. */
   scooping: boolean;
+  /** No rotors and little wind: a firefighter with their boots on the ground. */
+  onFoot?: boolean;
 }
 
 export class FlightAudio {
@@ -105,13 +108,13 @@ export class FlightAudio {
     const base = 74 + s.speed * 38 + s.load * 8 + Math.max(0, s.climb) * 14;
     for (const r of this.rotors) to(r.osc.frequency, base * r.ratio);
     to(this.rotorTone.frequency, 340 + s.speed * 700 + Math.max(0, s.climb) * 300);
-    to(this.rotorGain.gain, 0.14 + s.speed * 0.05);
+    to(this.rotorGain.gain, s.onFoot ? 0 : 0.14 + s.speed * 0.05);
     to(this.wind.filter.frequency, 380 + s.speed * 900);
     to(this.wind.gain.gain, 0.02 + s.speed * s.speed * 0.17);
     to(this.roar.filter.frequency, 150 + s.fire * 260);
     to(this.roar.gain.gain, s.fire * 0.75, 0.3);
     to(this.crackle.gain.gain, s.fire * s.fire * 0.9, 0.3);
-    to(this.spray.gain.gain, s.scooping ? 0.16 : 0, 0.15);
+    to(this.spray.gain.gain, s.scooping ? (s.onFoot ? 0.24 : 0.16) : 0, s.onFoot ? 0.05 : 0.15);
   }
 
   private burst(type: BiquadFilterType, from: number, to: number, level: number, seconds: number, attack = 0.02) {
@@ -149,10 +152,28 @@ export class FlightAudio {
     this.burst('lowpass', 900, 160, 0.4, 0.4);
     if (quality > 0) this.burst('highpass', 1800, 4200, 0.14 + quality * 0.3, 1.1 + quality * 0.9, 0.12);
   }
+  /** Boot on dry ground. */
+  footstep() {
+    this.burst('lowpass', 420 + Math.random() * 160, 90, 0.16, 0.11, 0.006);
+  }
+  /** Air through the mask, in or out. */
+  breath(out: boolean, effort: number) {
+    this.burst('bandpass', out ? 620 : 1500, out ? 380 : 2100, 0.05 + effort * 0.09, out ? 0.75 : 0.55, 0.16);
+  }
+  /** The suit has had enough. */
+  overheat() {
+    this.tone('sawtooth', 880, 440, 0.13, 0, 0.28);
+    this.tone('sawtooth', 880, 440, 0.13, 0.3, 0.28);
+    this.burst('highpass', 1200, 3400, 0.3, 0.9, 0.04);
+  }
+  /** The line has run out of pressure. */
+  spent() {
+    this.burst('bandpass', 1800, 240, 0.3, 0.5);
+  }
   rescued() {
     [523.3, 659.3, 784].forEach((f, i) => this.tone('triangle', f, f, 0.16, i * 0.1, 0.5));
   }
-  /** Drone Blitz's clock. */
+  /** The Blitz clock. */
   cue(kind: 'pip' | 'go' | 'over') {
     if (kind === 'over') [440, 349.2, 261.6].forEach((f, i) => this.tone('sawtooth', f, f * 0.97, 0.12, i * 0.16, 0.45));
     else this.tone('square', kind === 'go' ? 1318.5 : 659.3, kind === 'go' ? 1318.5 : 659.3, 0.09, 0, kind === 'go' ? 0.5 : 0.12);

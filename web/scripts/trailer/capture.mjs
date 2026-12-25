@@ -98,6 +98,34 @@ export class Rig {
       }
     }
   }
+  /** Play a Firefighter Blitz round for `seconds`: run to the nearest flames and hold the hose on them. */
+  async onFoot(country, missionId, seconds) {
+    await this.run((pick) => { const s = window.__game.getState(); s.openBlitz('firefighter'); s.pickBlitz(pick); s.startBlitz(); }, { country, missionId });
+    await this.page.waitForFunction(() => window.__world?.sim.fronts.length && document.querySelector('.thud'), null, { timeout: 30000 });
+    await this.run(() => window.__startManual());
+    await this.step(2);
+    for (let i = 0; i < 1500; i++) {
+      const t = await this.run(() => {
+        const s = window.__game.getState(), t = window.__telemetry.getState();
+        let near = 1e9, brg = 0;
+        window.__world.sim.forEachBurning((x, z, burn) => {
+          const d = Math.hypot(x - t.x, z - t.z);
+          if (burn > 0.12 && d < near) [near, brg] = [d, (Math.atan2(x - t.x, t.z - z) * 180) / Math.PI - t.heading];
+        });
+        return { near, brg: ((brg + 540) % 360) - 180, phase: s.blitz.phase, used: s.blitz.limit - s.blitz.clock, dry: t.spent || t.pressure < 0.35 };
+      });
+      if (t.phase === 'live') {
+        if (t.used >= seconds) break;
+        await this.hold('ArrowRight', t.brg > 6);
+        await this.hold('ArrowLeft', t.brg < -6);
+        await this.hold('w', t.near > 46 && Math.abs(t.brg) < 50);
+        await this.hold('s', t.near < 32);
+        await this.hold(' ', t.near < 88 && Math.abs(t.brg) < 34 && (this.held.has(' ') || !t.dry));
+      }
+      await this.skip(3, 1000 / 30);
+    }
+    this.keep = true; // Leave the keys down: the water should be in the picture.
+  }
   /** Pick the hottest stretch of the target's front to attack. */
   async sight() {
     this.mark = await this.run(() => {
@@ -297,6 +325,10 @@ const STILLS = {
   // 18 is a montage of how-to-play frames.
   '19-mission-briefing': [async (r) => { await r.page.locator('.mission-card').first().click(); await r.page.waitForTimeout(3000); await r.run(() => window.__startManual()); }, 3],
   '20-landing-page': [async (r) => { await r.page.goto(new URL('/', BASE).href); await r.page.waitForTimeout(9000); await r.run(() => window.__startManual()); }, 3],
+  '21-firefighter-select': [async (r) => { await r.run(() => { const s = window.__game.getState(); s.openBlitz('firefighter'); s.pickBlitz({ country: 'AUS', missionId: 'blacksummer' }); }); await r.page.waitForTimeout(4500); await r.run(() => window.__startManual()); }, 3],
+  '22-firefighter-blitz': [(r) => r.onFoot('AUS', 'blacksummer', 6), 6],
+  '23-phone-firefighter': [(r) => r.onFoot('BRA', 'pantanal', 7), 6, UPRIGHT],
+  '24-firefighter-night': [(r) => r.onFoot('CHN', 'chongqing', 6), 6],
 };
 
 async function record(id) {
@@ -326,7 +358,7 @@ async function still(id) {
   fs.mkdirSync(dir, { recursive: true });
   const r = await Rig.open({ w: 1600, h: 900, dpr: 2, ...screen });
   await setup(r);
-  await r.release();
+  if (!r.keep) await r.release();
   await r.step(frames);
   await r.page.screenshot({ path: path.join(dir, `${id}.png`) });
   console.log(`${id}${r.errors.length ? ` ERRORS ${r.errors[0]}` : ''}`);

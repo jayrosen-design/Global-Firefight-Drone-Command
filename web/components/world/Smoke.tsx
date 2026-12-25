@@ -180,16 +180,17 @@ export function Smoke({ fires, volume }: { fires: LocalFire[]; volume: ReturnTyp
       p.x += (tx - p.x) * Math.min(1, dt * 0.6);
       p.z += (tz - p.z) * Math.min(1, dt * 0.6);
       p.radius += ((front && front.mass > 1 ? front.radius : 90) - p.radius) * Math.min(1, dt * 0.5);
-      const r = Math.max(48, p.radius * 1.02), h = 760 + 1150 * Math.min(1.1, p.fill);
+      const near = !!world.site, r = Math.max(near ? 26 : 48, p.radius * 1.02), h = (760 + 1150 * Math.min(1.1, p.fill)) * (near ? 0.55 : 1);
       const y = world.field.at(p.x, p.z);
-      const dx = world.wind.x * h * 0.05, dz = world.wind.y * h * 0.05;
+      const drift = h * (near ? 0.028 : 0.05), dx = world.wind.x * drift, dz = world.wind.y * drift;
       const u = p.uniforms;
       u.uBase.value.set(p.x, y - 6, p.z);
       u.uShape.value = [r, h, dx, dz];
       u.uPower.value.set(0.034 * Math.min(1, p.fill * 1.25), Math.min(1.2, p.fill * 1.15));
-      const top = r * 3.3;
-      u.uLo.value.set(Math.min(p.x - r, p.x + dx - top), y - 30, Math.min(p.z - r, p.z + dz - top));
-      u.uHi.value.set(Math.max(p.x + r, p.x + dx + top), y + h, Math.max(p.z + r, p.z + dz + top));
+      // From the ground the upwind side of the column is in plain sight, so its box has to clear it.
+      const top = r * 3.3, foot = near ? r * 2 : r;
+      u.uLo.value.set(Math.min(p.x - foot, p.x + dx - top), y - 30, Math.min(p.z - foot, p.z + dz - top));
+      u.uHi.value.set(Math.max(p.x + foot, p.x + dx + top), y + h, Math.max(p.z + foot, p.z + dz + top));
       p.mesh.position.copy(u.uLo.value).add(u.uHi.value).multiplyScalar(0.5);
       p.mesh.scale.copy(u.uHi.value).sub(u.uLo.value);
       p.mesh.updateMatrixWorld();

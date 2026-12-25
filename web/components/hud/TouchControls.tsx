@@ -7,11 +7,14 @@ const REACH = 52;
 const BOOST_AT = 1.35;
 const DEAD = 0.12;
 
+/** Pixels a thumb slides to turn the view by one radian, on foot. */
+const LOOK = 190;
+
 /** Two-thumb flying: a stick that appears under the left thumb, buttons under the right. */
 export function TouchControls({ armed, onTarget, survivor, hint }: { armed: boolean; onTarget: boolean; survivor: boolean; hint: boolean }) {
   return (
     <div className="touch" onContextMenu={(e) => e.preventDefault()}>
-      <Stick hint={hint} />
+      <Stick hint={hint && 'STEER'} label="Flight stick" />
       <div className="touch__pad">
         {survivor && <Hold k="r" className="touch__btn--lift">LIFT</Hold>}
         <div className="touch__climb">
@@ -24,9 +27,45 @@ export function TouchControls({ armed, onTarget, survivor, hint }: { armed: bool
   );
 }
 
-const centre = () => void Object.assign(touchStick, { throttle: 0, turn: 0, boost: false });
+/** On foot: the same stick runs, holding the button sprays, and sliding the right thumb anywhere turns the view. */
+export function FootControls({ armed, onTarget, hint }: { armed: boolean; onTarget: boolean; hint: boolean }) {
+  return (
+    <div className="touch" onContextMenu={(e) => e.preventDefault()}>
+      <Stick hint={hint && 'RUN'} label="Running stick" />
+      <Look />
+      <div className="touch__pad">
+        <Hold k=" " look className={`touch__btn--drop touch__btn--spray ${onTarget ? 'is-hot' : ''} ${armed ? '' : 'is-empty'}`}>SPRAY</Hold>
+      </div>
+    </div>
+  );
+}
 
-function Stick({ hint }: { hint: boolean }) {
+const centre = () => void Object.assign(touchStick, { throttle: 0, turn: 0, boost: false, look: 0 });
+
+/** Turns the view with the thumb that starts here. */
+function Look() {
+  const last = useRef<{ id: number; x: number } | null>(null);
+  const end = (e: PointerEvent) => void (last.current?.id === e.pointerId && (last.current = null));
+  return (
+    <div
+      className="touch__look"
+      onPointerDown={(e) => {
+        if (last.current) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        last.current = { id: e.pointerId, x: e.clientX };
+      }}
+      onPointerMove={(e) => {
+        if (last.current?.id !== e.pointerId) return;
+        touchStick.look -= (e.clientX - last.current.x) / LOOK;
+        last.current.x = e.clientX;
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+    />
+  );
+}
+
+function Stick({ hint, label }: { hint: string | false; label: string }) {
   const base = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
   const from = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -60,18 +99,19 @@ function Stick({ hint }: { hint: boolean }) {
   };
   const up = (e: PointerEvent) => from.current?.id === e.pointerId && release();
   return (
-    <div className="touch__zone" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Flight stick">
+    <div className="touch__zone" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label={label}>
       <div ref={base} className="touch__stick">
         <div ref={knob} className="touch__knob" />
-        {hint && <span>STEER</span>}
+        {hint && <span>{hint}</span>}
       </div>
     </div>
   );
 }
 
 /** Button that holds down the key it stands for, so every control keeps a single handler. */
-function Hold({ k, label, className = '', children }: { k: string; label?: string; className?: string; children: ReactNode }) {
+function Hold({ k, label, look = false, className = '', children }: { k: string; label?: string; look?: boolean; className?: string; children: ReactNode }) {
   const held = useRef(false);
+  const x = useRef(0);
   const press = (on: boolean) => {
     if (on === held.current) return;
     held.current = on;
@@ -86,8 +126,14 @@ function Hold({ k, label, className = '', children }: { k: string; label?: strin
       aria-label={label}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
+        x.current = e.clientX;
         press(true);
       }}
+      onPointerMove={look ? (e) => {
+        if (!held.current) return;
+        touchStick.look -= (e.clientX - x.current) / LOOK;
+        x.current = e.clientX;
+      } : undefined}
       onPointerUp={() => press(false)}
       onPointerCancel={() => press(false)}
     >

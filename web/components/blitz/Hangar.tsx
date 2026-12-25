@@ -3,8 +3,10 @@ import { useMemo, useRef, type PointerEvent } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Box3, Color, type Group, type PerspectiveCamera, Vector3 } from 'three';
 import { FLEETS, fleetUiColor, type CountryCode } from '@/lib/config/fleets';
+import type { BlitzRole } from '@/lib/engine/blitz';
 import { droneParts } from '@/lib/render/vehicles';
 import { DroneModel } from '@/components/models/DroneModel';
+import { FirefighterModel, restPose } from '@/components/models/FirefighterModel';
 import { Studio } from '@/components/hud/ArmoryViewer';
 
 /** Every airframe is drawn this wide, whatever its real size, so each one fills the stage. */
@@ -26,8 +28,8 @@ const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projection
 /** What the pointer does to the turntable: `turn` radians still to go, `spin` how fast it keeps going by itself. */
 interface Table { turn: number; spin: number; held: boolean }
 
-/** The picked drone on a lit pad, alone (a swarm brings its wingmen). Drag to spin it. */
-export function Hangar({ country }: { country: CountryCode }) {
+/** The picked drone (a swarm brings its wingmen) or firefighter on a lit pad. Drag to spin. */
+export function Hangar({ country, role }: { country: CountryCode; role: BlitzRole }) {
   const table = useRef<Table>({ turn: 0, spin: 0.4, held: false });
   const last = useRef(0);
   const down = (e: PointerEvent<HTMLDivElement>) => {
@@ -49,7 +51,7 @@ export function Hangar({ country }: { country: CountryCode }) {
         <Studio />
         <directionalLight position={[5, 8, 6]} intensity={2.6} color="#eef6ff" />
         <directionalLight position={[-7, 2, -5]} intensity={2.2} color={fleetUiColor(country)} />
-        <Stage key={country} country={country} table={table.current} />
+        {role === 'drone' ? <Stage key={country} country={country} table={table.current} /> : <Figure key={country} country={country} table={table.current} />}
       </Canvas>
     </div>
   );
@@ -68,12 +70,10 @@ function Stage({ country, table }: { country: CountryCode; table: Table }) {
     const size = box.getSize(new Vector3()), k = SPAN / Math.max(size.x, size.z);
     return { scale: k, middle: box.getCenter(new Vector3()).multiplyScalar(-k), height: size.y * k };
   }, [country]);
-  const uniforms = useMemo(() => ({ uColor: { value: new Color(fleetUiColor(country)).multiplyScalar(0.8) }, uTime: { value: 0 } }), [country]);
-  const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const still = useStill();
 
   useFrame(({ camera, clock, size }, dt) => {
     age.current += dt;
-    uniforms.uTime.value = clock.elapsedTime;
     // Drops in turning, then settles into a hover.
     const left = still ? 0 : (1 - Math.min(1, age.current / 0.55)) ** 3;
     if (!table.held && !still) table.turn += table.spin * dt;
@@ -104,10 +104,47 @@ function Stage({ country, table }: { country: CountryCode; table: Table }) {
           ))}
         </group>
       )}
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[7.6, 7.6]} />
-        <shaderMaterial vertexShader={VERT} fragmentShader={PAD} uniforms={uniforms} transparent depthWrite={false} />
-      </mesh>
+      <Pad country={country} size={7.6} />
     </>
+  );
+}
+
+/** Metres → stage units: a firefighter stands as tall as a drone is wide. */
+const FIGURE = 2.45;
+
+/** The firefighter, nozzle ready, shifting their weight. */
+function Figure({ country, table }: { country: CountryCode; table: Table }) {
+  const spin = useRef<Group>(null);
+  const pose = useRef(restPose());
+  const age = useRef(0);
+  const still = useStill();
+  useFrame(({ camera, clock, size }, dt) => {
+    age.current += dt;
+    const left = still ? 0 : (1 - Math.min(1, age.current / 0.55)) ** 3;
+    if (!table.held && !still) table.turn += table.spin * dt;
+    if (spin.current) spin.current.rotation.y = 0.5 + table.turn - left * 2.4;
+    pose.current.pitch = -0.12 + (still ? 0 : Math.sin(clock.elapsedTime * 0.7) * 0.07);
+    const cam = camera as PerspectiveCamera, half = Math.tan((cam.fov * Math.PI) / 360), d = Math.max(2.1 / (half * (size.width / size.height)), 2.95 / half);
+    cam.position.set(0, 2.2 + d * 0.1, d);
+    cam.lookAt(0, 2.35, 0);
+  });
+  return (
+    <>
+      <group ref={spin} scale={FIGURE}><FirefighterModel country={country} pose={pose} /></group>
+      <Pad country={country} size={5.6} />
+    </>
+  );
+}
+
+const useStill = () => useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+
+function Pad({ country, size }: { country: CountryCode; size: number }) {
+  const uniforms = useMemo(() => ({ uColor: { value: new Color(fleetUiColor(country)).multiplyScalar(0.8) }, uTime: { value: 0 } }), [country]);
+  useFrame(({ clock }) => void (uniforms.uTime.value = clock.elapsedTime));
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[size, size]} />
+      <shaderMaterial vertexShader={VERT} fragmentShader={PAD} uniforms={uniforms} transparent depthWrite={false} />
+    </mesh>
   );
 }

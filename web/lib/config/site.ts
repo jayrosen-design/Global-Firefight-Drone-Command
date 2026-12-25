@@ -3,4 +3,5 @@ export const STEAM_URL = process.env.NEXT_PUBLIC_STEAM_URL || 'https://store.ste
 export const STEAM_PAGE_LIVE = Boolean(process.env.NEXT_PUBLIC_STEAM_URL);
 export const PLAY_PATH = '/play';
 export const BLITZ_PATH = '/blitz';
+export const FIREFIGHTER_PATH = '/blitz/firefighter';
 export const REPO_URL = 'https://github.com/jayrosen-design/Global-Firefight-Drone-Command';

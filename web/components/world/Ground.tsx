@@ -9,17 +9,20 @@ import { useWorld } from './World';
 const INNER = 3300;
 const OUTER = 15000;
 
+/** On foot the fine part is the working area, its vertices on the height field's own samples, so boots meet the ground. */
+const FOOT_CELLS = 40;
+
 /**
  * One continuous mesh from the drone's feet to the horizon: even spacing across
  * the arena, then geometrically growing cells, so there are no seams or LOD pops.
  */
-function buildTerrain(seed: number, segments: number): BufferGeometry {
-  const n = segments + 1, innerShare = 0.76;
+function buildTerrain(seed: number, segments: number, footStep: number): BufferGeometry {
+  const n = segments + 1, innerShare = footStep ? (FOOT_CELLS * 2) / segments : 0.76, inner = footStep ? FOOT_CELLS * footStep : INNER;
   const axis = Float32Array.from({ length: n }, (_, i) => {
     const t = (i / segments) * 2 - 1, a = Math.abs(t), s = Math.sign(t);
-    if (a <= innerShare) return s * (a / innerShare) * INNER;
+    if (a <= innerShare) return s * (a / innerShare) * inner;
     const u = (a - innerShare) / (1 - innerShare);
-    return s * INNER * Math.pow(OUTER / INNER, u);
+    return s * inner * Math.pow(OUTER / inner, u);
   });
   const pos = new Float32Array(n * n * 3);
   for (let j = 0, o = 0; j < n; j++)
@@ -102,8 +105,8 @@ heat = 0.07 + 0.10 * fine * near + 0.05 * (1.0 - woods);
 
 export function Ground() {
   const world = useWorld();
-  const { seed, atmosphere: a, quality } = world;
-  const geometry = useMemo(() => buildTerrain(seed, quality.terrainSegments), [seed, quality.terrainSegments]);
+  const { seed, atmosphere: a, quality } = world, footStep = world.site ? world.field.step : 0;
+  const geometry = useMemo(() => buildTerrain(seed, quality.terrainSegments, footStep), [seed, quality.terrainSegments, footStep]);
   const land = useMemo(() => landTexture(seed), [seed]);
   const material = useMemo(
     () =>

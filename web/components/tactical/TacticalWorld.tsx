@@ -54,6 +54,7 @@ export function TacticalWorld({
   seed,
   errorTarget,
   reportStatus = true,
+  real = true,
   children,
 }: {
   origin: LatLon;
@@ -62,20 +63,23 @@ export function TacticalWorld({
   errorTarget?: number;
   /** Publish map status to the tactical HUD (off for feed windows). */
   reportStatus?: boolean;
+  /** Off: always the game's own terrain, even with a map route. Photogrammetry falls apart at eye level. */
+  real?: boolean;
   children: React.ReactNode;
 }) {
   const [tiles, setTiles] = useState<TilesRendererImpl | null>(null);
-  const [status, setStatus] = useState<TilesStatus>(HAS_TACTICAL_TILES ? 'loading' : 'failed');
+  const mapped = HAS_TACTICAL_TILES && real;
+  const [status, setStatus] = useState<TilesStatus>(mapped ? 'loading' : 'failed');
   const cache = useRef(new Map<string, number>());
-  const useReal = HAS_TACTICAL_TILES && status !== 'failed';
+  const useReal = mapped && status !== 'failed';
   const ready = !useReal || status === 'ready';
 
   // Before the next frame, so a Blitz countdown never starts on the last place's map.
   useLayoutEffect(() => {
     if (status === 'ready' && tiles) tiles.group.updateMatrixWorld(true);
     // Loaded is not yet flyable: DroneController reports 'ready' once there is ground under the drone.
-    if (reportStatus) useTelemetry.getState().set({ mapStatus: HAS_TACTICAL_TILES ? (status === 'failed' ? status : 'loading') : 'off' });
-  }, [status, tiles, reportStatus]);
+    if (reportStatus) useTelemetry.getState().set({ mapStatus: mapped ? (status === 'failed' ? status : 'loading') : 'off' });
+  }, [status, tiles, reportStatus, mapped]);
 
   const terrain = useMemo<TacticalTerrain>(() => {
     if (!useReal) {

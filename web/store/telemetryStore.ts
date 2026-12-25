@@ -29,6 +29,12 @@ interface Telemetry {
   /** Bearing (deg, relative to the nose) and distance (m) to the nearest refill. */
   waterBearing: number;
   waterDistance: number;
+  /** On foot, 0–1: water pressure in the line (and whether it has to build up again first), and how hot the suit is. */
+  pressure: number;
+  spent: boolean;
+  heat: number;
+  /** When the suit last had enough (ms), to re-trigger the warning. */
+  burntAt: number;
   /** Local arena position (m) for the tactical minimap / debugging. */
   x: number;
   z: number;
@@ -56,6 +62,10 @@ export const useTelemetry = create<Telemetry>((set) => ({
   overWater: false,
   waterBearing: 0,
   waterDistance: 0,
+  pressure: 1,
+  spent: false,
+  heat: 0,
+  burntAt: 0,
   x: 0,
   z: 0,
   mapStatus: 'off',

@@ -45,7 +45,7 @@ export function Environment({ fires, structures, vision, volume, wash }: { fires
 function Lighting() {
   const world = useWorld();
   const { gl, scene } = useThree();
-  const { atmosphere: a, quality } = world;
+  const { atmosphere: a, quality } = world, near = !!world.site;
   const sun = useRef<DirectionalLight>(null);
   const colours = useMemo(() => {
     const power = Math.max(a.sunColor.r, a.sunColor.g, a.sunColor.b);
@@ -89,14 +89,14 @@ function Lighting() {
         position={[d.x * 6000, d.y * 6000, d.z * 6000]}
         castShadow={!world.real}
         shadow-mapSize={[quality.shadowMap, quality.shadowMap]}
-        shadow-camera-left={-3300}
-        shadow-camera-right={3300}
-        shadow-camera-top={2200}
-        shadow-camera-bottom={-2200}
+        shadow-camera-left={near ? -620 : -3300}
+        shadow-camera-right={near ? 620 : 3300}
+        shadow-camera-top={near ? 420 : 2200}
+        shadow-camera-bottom={near ? -420 : -2200}
         shadow-camera-near={500}
         shadow-camera-far={12500}
         shadow-bias={-0.0009}
-        shadow-normalBias={2.4}
+        shadow-normalBias={near ? 0.5 : 2.4}
       />
     </>
   );

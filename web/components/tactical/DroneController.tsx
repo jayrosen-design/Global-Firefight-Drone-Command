@@ -10,7 +10,7 @@ import type { DroneUnit } from '@/lib/engine/DroneUnit';
 import { BLITZ, FULL_LOAD } from '@/lib/engine/blitz';
 import { sameSortie, useGame, type VisionMode } from '@/store/gameStore';
 import { beacon, radar, useTelemetry } from '@/store/telemetryStore';
-import { FlightAudio } from '@/lib/audio';
+import { useViewAudio } from '@/lib/useViewAudio';
 import { GamepadInput } from '@/lib/gamepad';
 import { touchStick } from '@/lib/touchStick';
 import { DroneModel } from '@/components/models/DroneModel';
@@ -41,7 +41,7 @@ const PATH_POINTS = 40;
 const HERO = 2.4;
 
 /** Impact ring: idle cyan, warming to gold as the footprint covers more flame. */
-const AIM = /* glsl */ `
+export const AIM = /* glsl */ `
 varying vec2 vUv;
 uniform float uAim, uTime, uReady;
 uniform vec3 uTint;
@@ -164,26 +164,7 @@ export function DroneController({
   }, []);
 
   const pilot = useMemo(() => new GamepadInput(), []);
-  const audio = useRef<FlightAudio | null>(null);
-  useEffect(() => {
-    const ctx = new AudioContext();
-    void ctx.resume(); // the click or key that opened this view counts as the required gesture
-    audio.current = new FlightAudio(ctx);
-    // A phone that is locked or switches apps stops drawing, which would leave the rotors droning on.
-    const quiet = () => void (document.hidden ? ctx.suspend() : ctx.resume());
-    document.addEventListener('visibilitychange', quiet);
-    // Safari only starts sound during a tap or key press, and this runs a moment after the one that opened the view.
-    const wake = () => void (ctx.state !== 'running' && ctx.resume());
-    window.addEventListener('pointerup', wake);
-    window.addEventListener('keydown', wake);
-    return () => {
-      document.removeEventListener('visibilitychange', quiet);
-      window.removeEventListener('pointerup', wake);
-      window.removeEventListener('keydown', wake);
-      audio.current = null;
-      void ctx.close();
-    };
-  }, []);
+  const audio = useViewAudio();
 
   useEffect(() => {
     radar.paint = (ctx, size) => flight.current && paintRadar(ctx, size, world, flight.current, fires, structures, civilians, pad);
@@ -577,19 +558,18 @@ function updateCamera(camera: PerspectiveCamera, rig: CameraRig, s: FlightState,
   }
 }
 
-/** Points at the nearest burning front when none is in view: pinned over it from afar, or to the edge of the screen on the side to turn to. */
-function placeBeacon(el: HTMLDivElement, camera: PerspectiveCamera, size: { width: number; height: number }, s: FlightState, fronts: World['sim']['fronts'], ground: (x: number, z: number) => number, v: Vector3, hide: boolean) {
+/** Points at the nearest burning front when none is in view: pinned over it from afar, or to the edge of the screen on the side to turn to. Within `near` metres and on screen it needs no pointing out. */
+export function placeBeacon(el: HTMLDivElement, camera: PerspectiveCamera, size: { width: number; height: number }, s: { x: number; z: number }, fronts: World['sim']['fronts'], ground: (x: number, z: number) => number, v: Vector3, hide: boolean, near = 500, unit = 1) {
   let best: (typeof fronts)[number] | null = null, dist = Infinity;
   for (const f of fronts) {
     const d = Math.hypot(f.x - s.x, f.z - s.z) - f.radius;
     if (f.mass <= 1) continue;
     if (d < dist) [best, dist] = [f, d];
-    // A fire already close and on screen needs no pointing out.
-    v.set(f.x, ground(f.x, f.z) + 30, f.z).applyMatrix4(camera.matrixWorldInverse);
-    if (d < 500 && v.z < 0 && Math.abs(v.applyMatrix4(camera.projectionMatrix).x) < 0.85) hide = true;
+    v.set(f.x, ground(f.x, f.z) + 30 / unit, f.z).applyMatrix4(camera.matrixWorldInverse);
+    if (d < near && v.z < 0 && Math.abs(v.applyMatrix4(camera.projectionMatrix).x) < 0.85) hide = true;
   }
   if (!best || hide) return void (el.style.opacity = '0');
-  v.set(best.x, ground(best.x, best.z) + 90, best.z).applyMatrix4(camera.matrixWorldInverse);
+  v.set(best.x, ground(best.x, best.z) + 90 / unit, best.z).applyMatrix4(camera.matrixWorldInverse);
   const behind = v.z > 0;
   v.applyMatrix4(camera.projectionMatrix);
   let x = behind ? -v.x : v.x, y = behind ? -1 : v.y;
@@ -598,16 +578,17 @@ function placeBeacon(el: HTMLDivElement, camera: PerspectiveCamera, size: { widt
   if (off) [x, y] = behind ? [Math.sign(x || 1) * 0.9, 0] : [Math.max(-0.9, Math.min(0.9, x)), Math.max(-0.4, Math.min(0.74, y))];
   el.style.transform = `translate(${((x + 1) / 2) * size.width}px, ${((1 - y) / 2) * size.height}px)`;
   el.dataset.side = !off || Math.abs(x) < 0.9 ? '' : x > 0 ? 'right' : 'left';
-  const label = dist > 999 ? `${(dist / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(dist / 10) * 10)} m`;
+  dist /= unit;
+  const label = dist > 999 ? `${(dist / 1000).toFixed(1)} km` : `${Math.max(0, unit > 1 ? Math.round(dist) : Math.round(dist / 10) * 10)} m`;
   if (el.lastElementChild!.textContent !== label) el.lastElementChild!.textContent = label;
 }
 
 const RADAR_RANGE = 1000;
 
-/** Nose-up picture of the fire grid around the drone: burn scar, flame front, wet and coated ground, water, people. */
-function paintRadar(ctx: CanvasRenderingContext2D, size: number, world: World, s: FlightState, fires: LocalFire[], structures: LocalStructure[], civilians: Civilian[], pad: { x: number; z: number } | null) {
+/** Nose-up picture of the fire grid around the player: burn scar, flame front, wet and coated ground, water, people. */
+export function paintRadar(ctx: CanvasRenderingContext2D, size: number, world: World, s: { x: number; z: number; yaw: number }, fires: LocalFire[], structures: { x: number; z: number }[], civilians: Civilian[], pad: { x: number; z: number } | null, range = RADAR_RANGE) {
   const { sim, seed, real } = world, N = 72, px = size / N, tex = sim.tex;
-  const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), half = size / 2, k = half / RADAR_RANGE;
+  const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw), half = size / 2, k = half / range;
   ctx.clearRect(0, 0, size, size);
   ctx.save();
   ctx.beginPath();
@@ -617,7 +598,7 @@ function paintRadar(ctx: CanvasRenderingContext2D, size: number, world: World, s
   ctx.fillRect(0, 0, size, size);
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N; i++) {
-      const r = ((i + 0.5) / N - 0.5) * 2 * RADAR_RANGE, f = (0.5 - (j + 0.5) / N) * 2 * RADAR_RANGE;
+      const r = ((i + 0.5) / N - 0.5) * 2 * range, f = (0.5 - (j + 0.5) / N) * 2 * range;
       const x = s.x + sin * f - cos * r, z = s.z + cos * f + sin * r, c = sim.index(x, z);
       let col = '';
       if (c >= 0) {
@@ -635,7 +616,7 @@ function paintRadar(ctx: CanvasRenderingContext2D, size: number, world: World, s
     }
   const plot = (x: number, z: number): [number, number] => {
     const dx = x - s.x, dz = z - s.z, f = dx * sin + dz * cos, r = -dx * cos + dz * sin;
-    const l = Math.hypot(f, r), c = l > RADAR_RANGE * 0.93 ? (RADAR_RANGE * 0.93) / l : 1;
+    const l = Math.hypot(f, r), c = l > range * 0.93 ? (range * 0.93) / l : 1;
     return [half + r * k * c, half - f * k * c];
   };
   const dot = (x: number, z: number, colour: string, w: number, square = false) => {
@@ -646,7 +627,7 @@ function paintRadar(ctx: CanvasRenderingContext2D, size: number, world: World, s
     else ctx.arc(a, b, w, 0, 7);
     ctx.fill();
   };
-  for (const f of world.sim.fronts) if (f.mass > 1 && fires.some((q) => q.fire.id === f.id) && Math.hypot(f.x - s.x, f.z - s.z) > RADAR_RANGE) dot(f.x, f.z, '#ff6a1f', 3.5);
+  for (const f of world.sim.fronts) if (f.mass > 1 && fires.some((q) => q.fire.id === f.id) && Math.hypot(f.x - s.x, f.z - s.z) > range) dot(f.x, f.z, '#ff6a1f', 3.5);
   for (const b of structures) dot(b.x, b.z, '#ffd54f', 3.2, true);
   for (const c of civilians) if (!c.rescued) dot(c.x, c.z, '#7dffb3', 2.6);
   if (pad) dot(pad.x, pad.z, '#5ef2ff', 4, true);

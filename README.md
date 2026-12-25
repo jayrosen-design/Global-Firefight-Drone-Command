@@ -16,8 +16,9 @@ Dual-mode RTS and third-person tactical firefighting simulation driven by live N
 Dual-mode RTS / third-person tactical firefighting simulation on a live NASA fire globe.
 Built with Next.js 14 (App Router), TypeScript, Tailwind, Zustand, Three.js r170 and React Three Fiber.
 
-Two ways to play: the **campaign** (command carriers and drones from the globe, take the stick when you like) and
-**[Drone Blitz](#drone-blitz)** (one drone, one clock, put out every fire in the area).
+Three ways to play: the **campaign** (command carriers and drones from the globe, take the stick when you like),
+**[Drone Blitz](#drone-blitz)** (one drone, one clock, put out every fire in the area) and
+**[Firefighter Blitz](#firefighter-blitz)** (the same rush on foot, with a hose).
 
 The trailer above is scripted play, recorded shot by shot from the running game: `web/scripts/trailer/capture.mjs` flies the drone
 through real key presses and steps the game on a virtual clock, so slow software rendering still records smooth 24 fps footage.
@@ -54,11 +55,19 @@ through real key presses and steps the game on a virtual clock, so slow software
 | --- | --- |
 | ![Drone Blitz select screen with a 3D drone on a lit pad](web/docs/screenshots/15-blitz-select.webp) | ![Drone Blitz in flight with a countdown clock](web/docs/screenshots/16-blitz-flight.webp) |
 
+| Firefighter Blitz: pick a firefighter and a fire | Firefighter Blitz: hose on the flames |
+| --- | --- |
+| ![Firefighter Blitz select screen with a 3D firefighter on a lit pad](web/docs/screenshots/21-firefighter-select.webp) | ![A firefighter spraying a wall of flames under an orange sky](web/docs/screenshots/22-firefighter-blitz.webp) |
+
+![Firefighter Blitz at night: a firefighter in red facing a burning field](web/docs/screenshots/24-firefighter-night.webp)
+
 On a phone, upright or sideways:
 
-| Globe | Drone view | Drone Blitz | Drone view, held sideways |
+| Globe | Drone view | Drone Blitz | Firefighter Blitz |
 | --- | --- | --- | --- |
-| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/17-phone-blitz.webp" alt="Picking a drone for Drone Blitz on a phone" width="200"> | <img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="430"> |
+| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/17-phone-blitz.webp" alt="Picking a drone for Drone Blitz on a phone" width="200"> | <img src="web/docs/screenshots/23-phone-firefighter.webp" alt="Spraying a fire on a phone with a running stick and a SPRAY button" width="200"> |
+
+<img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="560">
 
 Captured by the same script, on **HIGH** graphics, with the bundled fire dataset (no FIRMS key) and 3D tiles off, so the globe
 shows the bundled NASA Blue Marble rather than streamed imagery.
@@ -69,7 +78,7 @@ shows the bundled NASA Blue Marble rather than streamed imagery.
 cd web
 npm install
 cp .env.example .env.local   # optional — see below
-npm run dev                  # http://localhost:3000 (landing page) · /play (game) · /blitz (Drone Blitz)
+npm run dev                  # http://localhost:3000 (landing page) · /play (game) · /blitz (Drone Blitz) · /blitz/firefighter
 ```
 
 Without a FIRMS key the app uses a bundled fallback fire dataset so it always runs. For live data set
@@ -78,7 +87,7 @@ Without a FIRMS key the app uses a bundled fallback fire dataset so it always ru
 ### Landing page
 
 `/` is a marketing landing page laid out like a game manual. It opens with the trailer above the fold and has **PLAY DEMO**
-(→ `/play`), **DRONE BLITZ** (→ `/blitz`) and **WISHLIST ON STEAM** buttons. The body introduces Drone Blitz, then walks through six manual chapters (nation select, the globe,
+(→ `/play`), **DRONE BLITZ** (→ `/blitz`), **FIREFIGHTER BLITZ** (→ `/blitz/firefighter`) and **WISHLIST ON STEAM** buttons. The body introduces both Blitz modes, then walks through six manual chapters (nation select, the globe,
 dispatch, split view, piloting, debrief), each with a short looping gameplay clip or screenshot. It closes with every
 nation's fleet and every campaign (rendered from the same config as the game), a controls reference and a final call to
 action. Media lives in `web/public/media/`, each clip as WebM (VP9) plus an MP4 fallback.
@@ -154,7 +163,7 @@ conditions, and your force. Text lives in `web/lib/config/campaignStories.ts`.
 A short silent video with captions covers the whole loop: the goal, click a fire, click it again until it is out, take over a
 drone, drop, refill. It opens by itself over a player's first mission, with the game paused behind it, and never again after that
 (remembered as `gf-howto` in the browser). **▶ HOW TO PLAY** brings it back: beside the campaigns on the select screen, in the
-mission panel on the globe, and in the **☰** menu on a phone. Drone Blitz doesn't show it.
+mission panel on the globe, and in the **☰** menu on a phone. The Blitz modes don't show it.
 
 There are three cuts, so the controls on screen are the player's own: mouse and keys, phone upright and phone sideways. `HowToPlay`
 in `web/components/hud` picks one and downloads nothing until it opens. `web/scripts/trailer/howto.mjs` records them in the
@@ -181,6 +190,9 @@ Drone Blitz flies with the same controls; `P` or `ESC` pauses, and there is noth
 select screen `←/→` or `1`–`6` picks the drone, `↑/↓` the mission and `Enter` flies. After a round `R` or `Enter` goes again, `N` is the
 next mission and `ESC` changes drone.
 
+Firefighter Blitz uses the same menus. On foot, `W/A/S/D` runs, `SHIFT` sprints, the mouse aims (push it to an edge to turn) and holding its button
+sprays. Without a mouse, `←/→` or `A/D` turns, `SPACE` sprays and the hose finds the nearest flames ahead by itself. On a controller the right stick turns.
+
 #### On a phone or tablet
 
 The game plays upright or sideways, and can be turned mid-flight. On a small screen the panels fold away and the view fills it
@@ -192,6 +204,9 @@ The game plays upright or sideways, and can be turned mid-flight. On a small scr
 | The status chip (fires out, property standing) opens objectives, score and budget | Right thumb: **DROP** (hold to keep dropping), **▲ ▼** climb and descend |
 | A tapped fire, truck or drone gets a small card with what you can do; **FLEET**, **LOG** and **☰** open sheets | **LIFT** appears over a survivor; hold it |
 | **LIVE VIEW** on a card opens a feed: below the globe held upright, beside it held sideways, one at a time | **STD** changes sensor; **❚❚** pauses and holds camera, graphics, sound and the way out |
+
+In Firefighter Blitz the left thumb runs and the right holds **SPRAY**. Slide that thumb, or drag anywhere on the right half, to turn; the hose
+picks the nearest flames ahead.
 
 `compact` and `touch` in `web/lib/breakpoints.ts` decide who gets this: phones both ways, tablets, and narrow desktop windows get
 the folded HUD; any touch screen gets the flying controls. Phones draw every graphics tier at 1.6× the resolution in the table below,
@@ -228,6 +243,24 @@ campaign fires, count to three and put out every fire in the area before the clo
 - **Another go is instant.** The world stays loaded and only the forest is reset. Best score and medal per mission are kept in the browser.
 - The rules and all the numbers are in `web/lib/engine/blitz.ts`. The clocks were tuned with a scripted pilot that flies by keyboard events:
   a slow one runs out of time with one fire left on four of the seven missions, a sharp one wins them all, mostly with silver.
+
+#### Firefighter Blitz
+
+The same rush from the ground: `/blitz/firefighter`, or **FIREFIGHTER** on the Blitz select screen. Pick one of six firefighters and one of the
+seven fires, and put out every fire in a patch of land about 100 m across in 45 to 85 seconds.
+
+- **Water has pressure.** A full line sprays for 8 seconds and builds up again in 3 once you let go. Run it dry and it cuts out for a moment.
+  Putting a fire out fills it at once.
+- **Heat pushes back.** The jet carries about 28 m and lands tighter up close, but standing in the flames fills the heat bar. When it is full you
+  stumble back and lose 5 seconds.
+- **Six different firefighters.** Speed, water, reach and heat suit differ per nation: Brazil runs fastest, the USA sprays the most, China reaches
+  furthest, Germany stands the most heat. Canada and Brazil spray foam.
+- **Fires spread freely** with the wind and fuel, so where you start matters.
+- **Score.** Points for water on flame, 1,000 a fire × combo (the next fire within 10 seconds, up to ×5), 500 a survivor and 100 for each second
+  left. Two survivors wait by green smoke; run up to one for 5 more seconds. Medals work as in Drone Blitz, and bests are kept apart from it.
+- The rules and all the numbers are in `web/lib/engine/firefighter.ts`. The clocks were tuned with a scripted player that uses keyboard events: a
+  slow one scrapes through the first four missions at best and runs out of time on the last three, a sharp one wins them all, mostly with silver or gold.
+- The ground is always the built-in terrain: streamed map tiles are too coarse to stand on.
 
 #### Graphics and sound
 
@@ -292,7 +325,7 @@ flowchart TB
   subgraph SRV["Server — Next.js 14 App Router · Node runtime"]
     RF["app/api/firms/route.ts<br/>injects FIRMS_MAP_KEY · revalidate 900 s · returns CSV"]
     RE["app/api/eonet/route.ts<br/>category=wildfires&status=open · revalidate 3600 s"]
-    LAYOUT["app/layout.tsx · page.tsx · play · blitz<br/>static shell, globals.css (Tailwind)"]
+    LAYOUT["app/layout.tsx · page.tsx · play · blitz · blitz/firefighter<br/>static shell, globals.css (Tailwind)"]
   end
 
   subgraph CLIENT["Browser — React 18 client"]
@@ -316,7 +349,8 @@ flowchart TB
 
     subgraph DOMAIN["Domain engine — lib/engine · lib/geo · lib/config"]
       FIRE["engine/fire.ts<br/>Fire · createScenarioFires · fireFromHotspot<br/>stepFire (growth, damage) · applyDrop"]
-      BZ["engine/blitz.ts<br/>Drone Blitz: arena layout · drone tuning<br/>clock · score · medals · saved bests"]
+      BZ["engine/blitz.ts<br/>Blitz: arena layout · drone tuning<br/>clock · score · medals · saved bests"]
+      FFE["engine/firefighter.ts<br/>Firefighter Blitz: missions · six firefighters<br/>site layout · jet aim"]
       DU["engine/DroneUnit.ts<br/>DroneUnit · createDrone · progressRate · batteryDrainPerSec"]
       CV["engine/CarrierVehicle.ts<br/>CarrierVehicle · createCarrier · stepCarrier (rearm, MOVE)"]
       EC["engine/economics.ts<br/>Ledger · livesSavedBonus · totalSuppressionCost · finalScore · fmtUSD"]
@@ -344,12 +378,13 @@ flowchart TB
       end
       subgraph TL["Tactical canvas — components/tactical · components/world"]
         TSC["TacticalScene.tsx · TacticalWorld.tsx<br/>terrain provider: real tiles or procedural"]
+        FFS["components/firefighter<br/>FirefighterScene · FirefighterController · Hose<br/>the same world at eye level, procedural terrain"]
         WLD["World.tsx<br/>owns wildfire, wind, ground heights, particles<br/>and the uniforms every shader reads"]
         ENV["Environment.tsx<br/>Sky · Ground · Water · Forest · Settlement<br/>Flames · Smoke (raymarched) · Particles"]
         DCT["DroneController.tsx<br/>flight · cameras · aim ring · drops · refill · rescue<br/>radar · fire marker · slow motion · sound"]
         PIPE["render/Pipeline.tsx<br/>HDR pipeline + quality governor"]
       end
-      MD["components/models · lib/render/vehicles.ts<br/>six drones and their 6x6 carriers from the concept art<br/>one merged mesh each"]
+      MD["components/models · lib/render/vehicles.ts · firefighter.ts<br/>six drones, their 6x6 carriers and hose firefighters<br/>from the concept art"]
     end
 
     subgraph HUD["HUD overlay — components/hud (DOM, Tailwind glassmorphism)"]
@@ -362,8 +397,8 @@ flowchart TB
       HOW["HowToPlay<br/>video over the first mission, or from a button<br/>one cut each for mouse, phone upright, phone sideways"]
       THUD["TacticalHUD<br/>gauges · hit readout · radar · prompts<br/>sensor, graphics and sound switches"]
       CHUD["CompactHud · Sheet<br/>phones: status chip, unit card, pull-up sheets<br/>instead of TopBar, BottomBar, panel and log"]
-      TCH["TouchControls<br/>stick · DROP · climb · LIFT"]
-      BLZ["components/blitz<br/>BlitzSelect + Hangar (3D drone) · BlitzHUD<br/>clock · fires left · score · result card"]
+      TCH["TouchControls<br/>stick · DROP · climb · LIFT<br/>on foot: stick · SPRAY · slide to turn"]
+      BLZ["components/blitz<br/>BlitzSelect + Hangar (3D drone or firefighter) · BlitzHUD<br/>clock · fires left · score · result card"]
       DEB["Debrief<br/>outcome · itemised ledger · objectives · grade"]
       FP["FeedPanel · FeedView<br/>≤4 live 3D feeds of clicked globe points<br/>(the same world and pipeline as the drone view)"]
     end
@@ -388,6 +423,7 @@ flowchart TB
   FIRE --> GS
   DU --> GS
   BZ --> GS
+  FFE --> BZ
   CV --> GS
   EC --> GS
   EC --> TOP
@@ -398,6 +434,8 @@ flowchart TB
   WGS --> FE
   WGS --> CR
   TAC --> TSC --> WLD
+  FFS --> TSC
+  FFE --> FFS
   SIM --> WLD --> ENV --> PIPE
   SIM --> DCT
   WLD --> DCT
@@ -585,12 +623,13 @@ stateDiagram-v2
   debrief --> rts : REPLAY
   debrief --> menu : CAMPAIGN SELECT
   rts --> menu : MENU
-  [*] --> blitz : /blitz → openBlitz()
-  menu --> blitz : DRONE BLITZ
+  [*] --> blitz : /blitz · /blitz/firefighter → openBlitz(role)
+  menu --> blitz : DRONE BLITZ · FIREFIGHTER BLITZ
+  blitz --> blitz : DRONE / FIREFIGHTER switch
   blitz --> menu : CAMPAIGN
-  blitz --> round : FLY → startBlitz()
-  round --> blitz : CHANGE DRONE
-  round --> round : FLY AGAIN · NEXT MISSION
+  blitz --> round : FLY / GO → startBlitz()
+  round --> blitz : CHANGE DRONE / CREW
+  round --> round : FLY / GO AGAIN · NEXT MISSION
 
   state rts {
     [*] --> idle
@@ -769,7 +808,7 @@ stand in for them, which keeps the cost flat however much is burning.
 
 #### Runtime notes
 
-* **Simulation clock** — the RTS runs at 60× (1 real second = 1 simulated minute, with 1×/3×/8× multipliers), the tactical view at 6×, Drone Blitz at 15×. A 40 km sortie takes about a minute of real time while property loss stays gradual.
+* **Simulation clock** — the RTS runs at 60× (1 real second = 1 simulated minute, with 1×/3×/8× multipliers), the tactical view at 6×, both Blitz modes at 15×. A 40 km sortie takes about a minute of real time while property loss stays gradual.
 * **Coordinate systems** — globe space is a unit sphere (1 unit = 6371 km); the tactical arena is a local tangent plane in metres with 0.12× geographic compression so a 15 km fire complex fits a ±3 km flyable area.
 * **Data fallback** — when either proxy fails (no key, network policy, upstream error) the store seeds a deterministic offline dataset and the HUD reports `FEED FALLBACK`.
 * **Economic model** — `FinalScore = (PropertyValueSaved + LivesSavedBonus) − TotalSuppressionCost`, where lives bonus = civilians × $10M VSL + residents protected × $12.5K, and cost = deployment + flight time + payload per nation.
@@ -777,7 +816,7 @@ stand in for them, which keeps the cost flat however much is burning.
 ### Code layout
 
 ```
-app/                      Next.js App Router shell + API proxies; / (landing), /play and /blitz
+app/                      Next.js App Router shell + API proxies; / (landing), /play, /blitz and /blitz/firefighter
   api/firms/route.ts      FIRMS area-CSV proxy (server-side MAP_KEY, 15-min revalidate)
   api/eonet/route.ts      EONET v3 open wildfire events proxy
 lib/geo/wgs84.ts          lat/lon ⇄ globe Cartesian, haversine, great-circle interpolation
@@ -813,8 +852,10 @@ components/render/        HDR pipelines for the drone view and the globe, and th
 components/tactical/      Drone view: scene, terrain provider, survivors, player DroneController
 components/models/        Drone & 6x6 carrier meshes per nation
 scripts/trailer/          Trailer, clip and screenshot capture (capture.mjs, encode.sh); how-to-play video (howto.mjs, howto.sh)
-components/blitz/         Drone Blitz: select screen with the 3D hangar, HUD and result card
-lib/engine/blitz.ts       Drone Blitz rules: arena, drone tuning, clocks, scoring, medals, saved bests
+components/blitz/         Both Blitz modes: select screen with the 3D hangar, HUD and result card
+components/firefighter/   Firefighter Blitz in 3D: scene, on-foot controller (running, aiming, water, heat, camera), hose
+lib/engine/blitz.ts       Blitz rules: arena, drone tuning, clocks, scoring, medals, saved bests
+lib/engine/firefighter.ts Firefighter Blitz rules: missions, the six firefighters, site layout, jet aim
 components/hud/           TopBar, BottomBar, MissionLog, MissionPanel, Toasts, CountrySelect + ArmoryViewer + MissionBriefing, TacticalHUD, Debrief;
                           CompactHud + Sheet (phones), TouchControls, HowToPlay (video)
 ```

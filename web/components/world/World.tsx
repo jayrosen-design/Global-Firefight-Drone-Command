@@ -9,6 +9,7 @@ import { HeightField } from '@/lib/sim/heightfield';
 import { Kind, ParticlePool } from '@/lib/sim/particles';
 import { WildfireSim, type FireSource, type StainKind } from '@/lib/sim/wildfire';
 import { ARENA, forestDensity, riverDistance, RIVER_HALF_WIDTH, terrainHeight } from '@/lib/tactical/local';
+import { AREA, FOOT, FOOT_GRID, type FootSite } from '@/lib/engine/firefighter';
 import { atmosphereFor, type Atmosphere } from '@/lib/render/atmospheres';
 import { noiseTexture2D } from '@/lib/render/noise';
 import type { Quality } from '@/lib/render/quality';
@@ -28,6 +29,8 @@ export interface Salvo {
   x: number;
   z: number;
   kind: StainKind;
+  /** A hose rather than a tank: it never settles, and its steam stays low enough to see over. */
+  jet?: boolean;
   onSettled?: (s: Salvo) => void;
 }
 
@@ -47,6 +50,10 @@ export interface World {
   real: boolean;
   wind: Vector2;
   windDir: [number, number];
+  /** The patch of ground a firefighter is working on foot; null from the air. */
+  site: FootSite | null;
+  /** Tree trunks around it, to bump into. Filled in by the forest. */
+  trunks: { x: number; z: number; r: number }[];
   /** Speed of time in this view: 1, or less while a fire going out plays in slow motion. */
   pace: number;
   /** Drops in the air, by id. */
@@ -67,21 +74,22 @@ export function useWorld(): World {
 
 const MPH = 0.447;
 
-function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number, z: number) => number; scenarioId?: string; quality: Quality; windDeg: number; windMph: number; stain: StainKind; structures: LocalStructure[]; grid: number }): World {
-  const { seed, real, quality } = opts;
+function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number, z: number) => number; scenarioId?: string; quality: Quality; windDeg: number; windMph: number; stain: StainKind; structures: LocalStructure[]; grid: number; site: FootSite | null }): World {
+  const { seed, real, quality, site } = opts;
   const atmosphere = atmosphereFor(opts.scenarioId);
   const a = ((opts.windDeg + 180) * Math.PI) / 180; // direction the wind blows toward
   const windDir: [number, number] = [Math.sin(a), -Math.cos(a)];
   const field = real ? new HeightField(3100, 97, opts.realHeight) : new HeightField(ARENA + 300, 513, (x, z) => terrainHeight(x, z, seed)).fill();
-  const cell = opts.grid >= 512 ? 12 : 14;
+  const grid = site ? FOOT_GRID : { n: opts.grid, cell: opts.grid >= 512 ? 12 : 14 };
   const pads = opts.structures;
   const fuel = (x: number, z: number) => {
     for (const p of pads) if (Math.hypot(x - p.x, z - p.z) < 78) return 0; // defensible space around protected sites
     if (real) return 0.75;
+    if (site) return Math.hypot(x, z) > AREA || site.houses.some((h) => Math.hypot(x - h.x, z - h.z) < h.d * 0.75) ? 0 : 0.6 + 0.4 * forestDensity(x, z, seed);
     if (Math.abs(riverDistance(x, z, seed)) < RIVER_HALF_WIDTH + 34) return 0;
     return 0.42 + 0.58 * forestDensity(x, z, seed);
   };
-  const sim = new WildfireSim({ n: opts.grid, cell, height: (x, z) => field.at(x, z), fuel, windDir, windMph: opts.windMph, seed });
+  const sim = new WildfireSim({ ...grid, height: (x, z) => field.at(x, z), fuel, windDir, windMph: opts.windMph, seed, free: site?.spread });
   const burn = new DataTexture(sim.tex, sim.n, sim.n, RGBAFormat, UnsignedByteType);
   burn.magFilter = LinearFilter;
   burn.minFilter = LinearMipmapLinearFilter;
@@ -103,6 +111,7 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
     uStain: { value: new Color(STAIN[opts.stain]) },
     uFronts: { value: Array.from({ length: MAX_FRONTS }, () => new Vector4()) },
     uWind: { value: wind },
+    uEye: { value: new Vector4() },
   };
   const salvos = new Map<number, Salvo>();
   let salvoSeq = 0;
@@ -119,6 +128,8 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
     real,
     wind,
     windDir,
+    site,
+    trunks: [],
     pace: 1,
     salvos,
     releaseSalvo: ({ count, ...s }) => {
@@ -188,7 +199,13 @@ function WorldRuntime({ world, fires, vision, live }: { world: World; fires: Loc
     pool.update(dt, clock.elapsedTime, wind.x, wind.y, (x, z) => field.at(x, z), (x, y, z, id) => {
       const s = salvos.get(id);
       if (!s) return;
-      const hit = world.land(id, x, z);
+      // A jet bursts where it hits and soaks everything around.
+      const a = Math.random() * 6.283, r = s.jet ? FOOT.splash * Math.sqrt(Math.random()) : 0, hit = world.land(id, x + Math.cos(a) * r, z + Math.sin(a) * r);
+      if (s.jet) {
+        if (hit > 0.12 && Math.random() < 0.12) pool.spawn(Kind.Steam, x, y + 2, z, (Math.random() - 0.5) * 6, 8 + Math.random() * 8, (Math.random() - 0.5) * 6, 1.6 + Math.random() * 2.4, 0.8 + Math.random() * 1.1, 0.82, 0.8, 0.78, Math.random());
+        else if (Math.random() < 0.3) pool.spawn(Kind.Spray, x, y + 0.4, z, (Math.random() - 0.5) * 16, 5 + Math.random() * 9, (Math.random() - 0.5) * 16, 0.1 + Math.random() * 0.22, 0.4 + Math.random() * 0.4, 0.9, 0.95, 1, 0);
+        return;
+      }
       const tint = s.kind === 'retardant' ? [0.75, 0.16, 0.14] : [0.78, 0.84, 0.88];
       if (hit > 0.12 && s.landed % 2 === 0) pool.spawn(Kind.Steam, x, y + 3, z, (Math.random() - 0.5) * 8, 9 + Math.random() * 9, (Math.random() - 0.5) * 8, 7 + Math.random() * 7, 2.6 + Math.random() * 2.4, 0.82, 0.8, 0.78, Math.random());
       else if (s.landed % 3 === 0) pool.spawn(Kind.Mist, x, y + 2, z, (Math.random() - 0.5) * 16, 7 + Math.random() * 10, (Math.random() - 0.5) * 16, 4 + Math.random() * 4, 0.7 + Math.random() * 0.7, tint[0], tint[1], tint[2], Math.random());
@@ -201,7 +218,7 @@ function WorldRuntime({ world, fires, vision, live }: { world: World; fires: Loc
  * Owns the world state for one 3D view. `grid` is the fire grid resolution;
  * feed windows use a smaller one.
  */
-export function WorldProvider({ seed, scenarioId, quality, fires, structures, vision, stain, grid = 512, live = true, children }: { seed: number; scenarioId?: string; quality: Quality; fires: LocalFire[]; structures: LocalStructure[]; vision: VisionMode; stain: StainKind; grid?: number; live?: boolean; children: React.ReactNode }) {
+export function WorldProvider({ seed, scenarioId, quality, fires, structures, vision, stain, grid = 512, live = true, site = null, children }: { seed: number; scenarioId?: string; quality: Quality; fires: LocalFire[]; structures: LocalStructure[]; vision: VisionMode; stain: StainKind; grid?: number; live?: boolean; site?: FootSite | null; children: React.ReactNode }) {
   const terrain = useTacticalTerrain();
   const windDeg = useGame((s) => s.windDirectionDeg);
   const windMph = useGame((s) => s.windMph);
@@ -209,9 +226,9 @@ export function WorldProvider({ seed, scenarioId, quality, fires, structures, vi
   // Rebuilt only when the place, the terrain source or the graphics tier changes; structures settle onto the ground separately.
   const siteKey = structures.map((s) => s.id).join();
   const world = useMemo(
-    () => createWorld({ seed, real: terrain.real, realHeight: terrain.height, scenarioId, quality, windDeg, windMph, stain, structures, grid }),
+    () => createWorld({ seed, real: terrain.real, realHeight: terrain.height, scenarioId, quality, windDeg, windMph, stain, structures, grid, site }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [seed, terrain, scenarioId, quality, windDeg, windMph, stain, siteKey, grid],
+    [seed, terrain, scenarioId, quality, windDeg, windMph, stain, siteKey, grid, site],
   );
   useEffect(() => {
     // Automation hook alongside window.__game: lets scripts read the fire front.

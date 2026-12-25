@@ -10,10 +10,11 @@ const axis = (v = 0) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1
 export const connectedPad = () => navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? null;
 
 export class GamepadInput {
-  /** Stick positions, −1…1: + throttle forward, + turn left, + climb up. */
+  /** Stick positions, −1…1: + throttle forward, + turn left, + climb up, + look left (the last two are the right stick). */
   throttle = 0;
   turn = 0;
   climb = 0;
+  look = 0;
   private held = new Set<string>();
 
   poll() {
@@ -21,6 +22,7 @@ export class GamepadInput {
     this.throttle = -axis(p?.axes[1]);
     this.turn = -axis(p?.axes[0]);
     this.climb = -axis(p?.axes[3]);
+    this.look = -axis(p?.axes[2]);
     const now = new Set(p?.buttons.flatMap((b, i) => (b.pressed && BUTTON_KEYS[i] ? [BUTTON_KEYS[i]] : [])));
     for (const key of now) if (!this.held.has(key)) window.dispatchEvent(new KeyboardEvent('keydown', { key }));
     for (const key of this.held) if (!now.has(key)) window.dispatchEvent(new KeyboardEvent('keyup', { key }));

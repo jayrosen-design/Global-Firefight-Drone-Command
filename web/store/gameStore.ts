@@ -10,11 +10,12 @@ import { haversineKm, type LatLon } from '@/lib/geo/wgs84';
 import { applyDrop, BALANCE, createScenarioFires, fireFromHotspot, stepFire, type Fire } from '@/lib/engine/fire';
 import { createCarrier, stepCarrier, type CarrierVehicle } from '@/lib/engine/CarrierVehicle';
 import { batteryDrainPerSec, createDrone, droneRangeKm, nextSortie, progressRate, type DroneUnit } from '@/lib/engine/DroneUnit';
-import { BLITZ, BLITZ_MISSIONS, blitzFires, blitzSortie, comboOf, medalFor, saveBest, type BlitzRun } from '@/lib/engine/blitz';
+import { bestKey, BLITZ, blitzFires, blitzMission, blitzSortie, comboOf, medalFor, saveBest, type BlitzRole, type BlitzRun } from '@/lib/engine/blitz';
+import { FOOT, footFires } from '@/lib/engine/firefighter';
 import { emptyLedger, fmtUSD, totalSuppressionCost, type Ledger } from '@/lib/engine/economics';
 import { isCompact } from '@/lib/device';
 
-/** `blitz` is Drone Blitz's drone and mission select; its flying is `tactical` with a `blitz` run in progress. */
+/** `blitz` is the Blitz select screen; the round itself is `tactical` with a `blitz` run in progress. */
 export type GameMode = 'menu' | 'rts' | 'tactical' | 'debrief' | 'blitz';
 export type VisionMode = 'standard' | 'ir' | 'lidar';
 export type Selection = { type: 'carrier' | 'fire' | 'drone'; id: string } | null;
@@ -95,10 +96,10 @@ interface GameState {
   outcome: MissionOutcome;
   /** Seconds a piloted win has been left on screen before the debrief. */
   winHold: number;
-  /** The Drone Blitz round being flown, or just finished. */
+  /** The Blitz round being played, or just finished. */
   blitz: BlitzRun | null;
-  /** Drone and mission highlighted on the Blitz select screen. */
-  blitzPick: { country: CountryCode; missionId: string };
+  /** Drone or firefighter, and mission, highlighted on the Blitz select screen. */
+  blitzPick: { role: BlitzRole; country: CountryCode; missionId: string };
 
   openFeed: (ll: LatLon, opts?: { fireId?: string; label?: string; carrierId?: string; focus?: FeedFocus; vision?: VisionMode }) => void;
   setFeedVision: (id: string, vision: VisionMode) => void;
@@ -110,13 +111,17 @@ interface GameState {
   startScenario: (id: string) => void;
   startFreePlay: () => void;
   backToMenu: () => void;
-  /** Drone Blitz's select screen. */
-  openBlitz: () => void;
+  /** The Blitz select screen, on the role asked for or the one last picked. */
+  openBlitz: (role?: BlitzRole) => void;
   pickBlitz: (pick: Partial<GameState['blitzPick']>) => void;
-  /** Fly the picked drone and mission. Also retries: the clock and the fires start over. */
+  /** Play the picked drone or firefighter and mission. Also retries: the clock and the fires start over. */
   startBlitz: () => void;
   /** Score one press of the button, once the whole sortie's load has landed. */
   scoreDrop: (mw: number, streak: number) => void;
+  /** Firefighter Blitz, several times a second: the share of each fire left, and the water used since last time. */
+  hose: (left: Record<string, number>, sprayed: number, onFlame: number) => void;
+  /** Firefighter Blitz: the suit has had enough. Costs time. */
+  overheat: () => void;
   select: (s: Selection) => void;
   setHoverFire: (id: string | null) => void;
   beginPlacingCarrier: (c: CountryCode) => void;
@@ -179,7 +184,7 @@ export const useGame = create<GameState>((set, get) => ({
   outcome: null,
   winHold: 0,
   blitz: null,
-  blitzPick: { country: 'USA', missionId: 'paradise' },
+  blitzPick: { role: 'drone', country: 'USA', missionId: 'paradise' },
 
   openFeed: (ll, opts = {}) => {
     const s = get();
@@ -327,19 +332,19 @@ export const useGame = create<GameState>((set, get) => ({
 
   backToMenu: () => set({ mode: 'menu', blitz: null, outcome: null, selection: null, placingCarrier: null, tacticalDroneId: null, feeds: [], activeFeedId: null }),
 
-  openBlitz: () => set({ mode: 'blitz', blitz: null, scenario: null, fires: [], drones: [], carriers: [], feeds: [], activeFeedId: null, outcome: null, selection: null, placingCarrier: null, tacticalDroneId: null, paused: false, visionMode: 'standard' }),
+  openBlitz: (role) => set((s) => ({ mode: 'blitz', blitzPick: { ...s.blitzPick, role: role ?? s.blitzPick.role }, blitz: null, scenario: null, fires: [], drones: [], carriers: [], feeds: [], activeFeedId: null, outcome: null, selection: null, placingCarrier: null, tacticalDroneId: null, paused: false, visionMode: 'standard' })),
   pickBlitz: (pick) => set((s) => ({ blitzPick: { ...s.blitzPick, ...pick } })),
   startBlitz: () => {
-    const { blitz, blitzPick: { country, missionId } } = get();
-    const s = SCENARIO_BY_ID[missionId], id = (blitz?.id ?? 0) + 1, limit = BLITZ_MISSIONS[missionId].seconds;
-    const fires = blitzFires(s), drones = blitzSortie(country, s, fires[0].id);
+    const { blitz, blitzPick: { role, country, missionId } } = get();
+    const s = SCENARIO_BY_ID[missionId], id = (blitz?.id ?? 0) + 1, limit = blitzMission(role, s).seconds, foot = role === 'firefighter';
+    const fires = foot ? footFires(s) : blitzFires(s), drones = foot ? [] : blitzSortie(country, s, fires[0].id);
     set({
       mode: 'tactical',
-      blitz: { id, country, missionId, phase: 'ready', clock: BLITZ.countdown, limit, score: 0, out: 0, drops: 0, hits: 0, bestCombo: 1, rescued: 0, medal: 0, record: false },
+      blitz: { id, role, country, missionId, phase: 'ready', clock: BLITZ.countdown, limit, score: 0, out: 0, drops: 0, hits: 0, chain: 0, chainLeft: 0, bestCombo: 1, rescued: 0, medal: 0, record: false },
       scenario: s,
       fires,
       drones,
-      tacticalDroneId: drones[0].id,
+      tacticalDroneId: drones[0]?.id ?? null,
       ledger: emptyLedger(),
       simTime: 0,
       timeScale: BLITZ.timeScale,
@@ -354,6 +359,14 @@ export const useGame = create<GameState>((set, get) => ({
     set(({ blitz: b }) => (b?.phase === 'live'
       ? { blitz: { ...b, drops: b.drops + 1, hits: b.hits + (mw > 0 ? 1 : 0), bestCombo: Math.max(b.bestCombo, comboOf(streak)), score: b.score + Math.round(mw) * comboOf(streak) } }
       : {})),
+  hose: (left, sprayed, onFlame) =>
+    set(({ blitz: b, fires }) => (b?.phase === 'live'
+      ? {
+        fires: fires.map((f) => (f.extinguished || left[f.id] === undefined ? f : { ...f, frp: f.initialFrp * left[f.id], extinguished: left[f.id] < FOOT.outShare })),
+        blitz: { ...b, drops: b.drops + sprayed, hits: b.hits + onFlame, score: b.score + Math.round(onFlame * FOOT.pointsPerLitre) },
+      }
+      : {})),
+  overheat: () => set(({ blitz: b }) => (b?.phase === 'live' ? { blitz: { ...b, clock: b.clock - FOOT.overheatPenalty, chain: 0, chainLeft: 0 } } : {})),
 
   select: (selection) => set({ selection, placingCarrier: null, moveArmed: false }),
   setHoverFire: (hoverFireId) => set({ hoverFireId }),
@@ -683,20 +696,26 @@ export const useGame = create<GameState>((set, get) => ({
   },
 }));
 
-/** One frame of a Blitz round: the clock, the fires, the tank that refills itself, and who won. */
+/** One frame of a Blitz round: the clock, the fires, the drone's tank that refills itself, and who won. */
 function stepBlitz(s: GameState, b: BlitzRun, dt: number): Partial<GameState> {
   if (b.phase === 'won' || b.phase === 'lost') return {};
   let clock = b.clock - dt;
   if (b.phase === 'ready') return { blitz: clock > 0 ? { ...b, clock } : { ...b, phase: 'live', clock: b.limit } };
 
-  const fires = s.fires.map((f) => ({ ...f }));
-  for (const f of fires) stepFire(f, dt * s.timeScale, s.windMph);
+  const foot = b.role === 'firefighter', fires = foot ? s.fires : s.fires.map((f) => ({ ...f }));
+  // On foot the 3D view burns the ground cell by cell and reports back through `hose`.
+  if (!foot) for (const f of fires) stepFire(f, dt * s.timeScale, s.windMph);
   const out = fires.filter((f) => f.extinguished).length, won = out === fires.length;
   // Putting a fire out fills the tank, so a good run never has to stop.
   const fill = out > b.out ? 1 : dt / BLITZ.refill;
   const drones = s.drones.map((d) => ({ ...d, payloadLitres: Math.min(d.payloadMax, d.payloadLitres + d.payloadMax * fill) }));
-  let score = b.score + (out - b.out) * BLITZ.points.fireOut;
-  let { medal, record } = b, phase: BlitzRun['phase'] = b.phase;
+  let { medal, record, chain, bestCombo } = b, chainLeft = Math.max(0, b.chainLeft - dt), phase: BlitzRun['phase'] = b.phase;
+  if (foot && out > b.out) {
+    chain = (chainLeft > 0 ? chain : 0) + 1;
+    chainLeft = FOOT.comboSeconds;
+    bestCombo = Math.max(bestCombo, comboOf(chain));
+  } else if (chainLeft === 0) chain = 0;
+  let score = b.score + (out - b.out) * BLITZ.points.fireOut * comboOf(chain);
   if (won || clock <= 0) {
     clock = Math.max(0, clock);
     phase = won ? 'won' : 'lost';
@@ -704,9 +723,9 @@ function stepBlitz(s: GameState, b: BlitzRun, dt: number): Partial<GameState> {
       medal = medalFor(b.limit, clock);
       score += Math.ceil(clock) * BLITZ.points.secondLeft;
     }
-    record = saveBest(b.missionId, { score, medal, country: b.country });
+    record = saveBest(bestKey(b.role, b.missionId), { score, medal, country: b.country });
   }
-  return { fires, drones, simTime: s.simTime + dt * s.timeScale, blitz: { ...b, clock, phase, score, out, medal, record } };
+  return { fires, drones, simTime: s.simTime + dt * s.timeScale, blitz: { ...b, clock, phase, score, out, medal, record, chain, chainLeft, bestCombo } };
 }
 
 /** Nearest other fire still burning, and the battery left after flying there. */
