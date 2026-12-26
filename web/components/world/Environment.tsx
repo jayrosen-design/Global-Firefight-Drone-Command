@@ -9,7 +9,9 @@ import type { VisionMode } from '@/store/gameStore';
 import type { Vector3 } from 'three';
 import { Flames } from './Flames';
 import { Forest } from './Forest';
+import { Grass } from './Grass';
 import { Ground } from './Ground';
+import { Homes } from './Homes';
 import { Particles } from './Particles';
 import { Settlement } from './Settlement';
 import { createSkyMaterial, Sky } from './Sky';
@@ -30,10 +32,11 @@ export function Environment({ fires, structures, vision, volume, wash }: { fires
         <>
           <Ground />
           <Forest clearings={structures} />
+          {world.site && <Grass />}
           <Water wash={wash} />
         </>
       )}
-      <Settlement structures={structures} vision={vision} />
+      {world.site ? <Homes /> : <Settlement structures={structures} vision={vision} />}
       <Flames fires={fires} />
       <Smoke fires={fires} volume={volume} />
       <Particles />

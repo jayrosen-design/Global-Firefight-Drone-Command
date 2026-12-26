@@ -5,7 +5,7 @@ import { type BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, Insta
 import { ARENA, forestDensity } from '@/lib/tactical/local';
 import { patchWorldMaterial } from '@/lib/render/glsl';
 import { AREA } from '@/lib/engine/firefighter';
-import { brushGeometry, treeGeometry } from '@/lib/render/trees';
+import { treeGeometry } from '@/lib/render/trees';
 import type { TreeKind } from '@/lib/render/atmospheres';
 import type { LocalStructure } from '@/components/tactical/useLocalPlacements';
 import { useWorld } from './World';
@@ -13,6 +13,7 @@ import { useWorld } from './World';
 const CHUNK = 750;
 /** On foot: trees at the firefighter's scale, most of them within sight, a few left standing in the working area. */
 const FOOT_TREES = { taller: 2.3, inside: 1.5, spread: 0.32, thin: 0.03, chunk: 320 };
+const KINDS: TreeKind[] = ['conifer', 'broadleaf', 'palm'];
 const HEIGHT: Record<TreeKind, [number, number]> = { conifer: [11, 15], broadleaf: [9, 8], palm: [11, 9] };
 
 const VERTEX_PARS = /* glsl */ `
@@ -21,10 +22,12 @@ uniform vec2 uWind;
 varying vec2 vPart;
 varying vec4 vBurnS;
 varying float vHash;
-varying float vTall;`;
+varying float vTall;
+varying vec3 vObj;`;
 // The tree reads the fire map at its own trunk: foliage burns away, leaving a black pole.
 const VERTEX = /* glsl */ `
 vPart = aPart;
+vObj = position;
 {
   vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   vBurnS = burnState(root.xz);
@@ -40,11 +43,13 @@ vPart = aPart;
 const FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uCanopy;
 uniform vec3 uCanopyB;
+uniform float uKind;       // fir, broadleaf, palm
 uniform vec4 uEye;       // on foot: who the camera follows, and how wide a view of them to keep clear
 varying vec2 vPart;
 varying vec4 vBurnS;
 varying float vHash;
-varying float vTall;`;
+varying float vTall;
+varying vec3 vObj;`;
 const ALBEDO = /* glsl */ `
 if (uEye.w > 0.0) {
   vec3 ray = uEye.xyz - cameraPosition, to = vWp - cameraPosition;
@@ -53,7 +58,30 @@ if (uEye.w > 0.0) {
   // Clear the line to them, and anything so near the lens that it would hide half the view.
   if (along < 0.93 && (off < 0.6 + 0.4 * grain || length(to) < 22.0 + 8.0 * grain)) discard;
 }
-vec3 leaf = mix(uCanopy, uCanopyB, vHash * 0.7 + vTall * 0.2) * (0.75 + 0.6 * fract(vHash * 7.3));
+// At eye level a crown is leaves, not a solid: branches with gaps between them, clumps of light and shade.
+float clump = 1.0;
+if (uEye.w > 0.0 && vPart.x > 0.5 && uKind < 1.5) {
+  float away = length(vWp - cameraPosition), keep = smoothstep(800.0, 300.0, away), lod = max(0.0, log2(away * 0.012));
+  vec3 wn = inverseTransformDirection(normalize(vNormal), viewMatrix) * (gl_FrontFacing ? 1.0 : -1.0), fine;
+  if (uKind < 0.5) {
+    // A fir: each tier fans out into drooping branches, needles running down them.
+    float turn = atan(vObj.z, vObj.x) / 6.28318, tier = clamp((vObj.y - 0.13) / 0.7, 0.0, 1.0), down = clamp((0.95 - vPart.y) / (0.53 - 0.35 * tier), 0.0, 1.0);
+    fine = textureLod(uNoise, vec2(turn + vHash, down * 0.16 + tier * 0.7), lod).rgb;
+    float needles = textureLod(uNoise, vec2(turn * 4.0 + vHash, down * 0.5 + tier * 2.3), lod + 2.0).b;
+    float gap = abs(fract(turn * 13.0 + vHash * 9.0 + tier * 3.0) - 0.5) * 2.0;
+    if (down > mix(1.01, 1.02 - 0.5 * gap * gap - 0.9 * max(0.0, 0.6 - fine.b) - 1.6 * max(0.0, 0.56 - needles), keep)) discard;
+    clump = (0.4 + 0.8 * smoothstep(0.3, 0.72, fine.b) + 0.7 * smoothstep(0.4, 0.7, needles)) * mix(0.45, 1.25, down);
+  } else {
+    vec3 plane = abs(wn);
+    vec2 q = plane.y > max(plane.x, plane.z) ? vWp.xz : plane.x > plane.z ? vWp.zy : vWp.xy;
+    fine = textureLod(uNoise, q * 0.055 + vHash, lod + 0.5).rgb;
+    float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+    if (fine.b * 0.6 + fine.g * 0.4 < (0.40 + 0.34 * rim * rim) * keep) discard;
+    clump = 0.3 + 1.5 * smoothstep(0.35, 0.72, fine.b * 0.55 + fine.g * 0.45);
+  }
+  nrm = normalize(wn + (fine - 0.5) * keep);
+}
+vec3 leaf = clump * mix(uCanopy, uCanopyB, vHash * 0.7 + vTall * 0.2) * (0.75 + 0.6 * fract(vHash * 7.3));
 diffuseColor.rgb = mix(vec3(0.075, 0.052, 0.036), leaf, vPart.x) * vPart.y * 1.75;
 float charred = smoothstep(0.3, 0.75, vBurnS.g);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), charred * 0.96);
@@ -72,17 +100,19 @@ export function Forest({ clearings }: { clearings: LocalStructure[] }) {
   const { seed, atmosphere: a, quality, field, site } = world;
   const group = useRef<Group>(null);
 
-  const material = useMemo(
+  const materials = useMemo(
     () =>
-      patchWorldMaterial(new MeshLambertMaterial({ side: DoubleSide }), world.uniforms, {
-        key: 'gf-tree',
-        burnKeep: '0.0',
-        uniforms: { uCanopy: { value: a.canopy }, uCanopyB: { value: a.canopy.clone().lerp(a.grassA, 0.55) } },
-        vertexPars: VERTEX_PARS,
-        vertex: VERTEX,
-        fragmentPars: FRAGMENT_PARS,
-        albedo: ALBEDO,
-      }),
+      KINDS.map((_, kind) =>
+        patchWorldMaterial(new MeshLambertMaterial({ side: DoubleSide }), world.uniforms, {
+          key: 'gf-tree',
+          burnKeep: '0.0',
+          uniforms: { uCanopy: { value: a.canopy }, uCanopyB: { value: a.canopy.clone().lerp(a.grassA, 0.55) }, uKind: { value: kind } },
+          vertexPars: VERTEX_PARS,
+          vertex: VERTEX,
+          fragmentPars: FRAGMENT_PARS,
+          albedo: ALBEDO,
+        }),
+      ),
     [world, a],
   );
 
@@ -91,7 +121,7 @@ export function Forest({ clearings }: { clearings: LocalStructure[] }) {
     const r = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
     if (rnd <= 0) rnd = 1;
     const kinds = a.trees;
-    const buckets = new Map<string, { kind: TreeKind | 'brush'; m: number[] }>();
+    const buckets = new Map<string, { kind: TreeKind; m: number[] }>();
     const o = new Object3D();
     let placed = 0;
     world.trunks.length = 0;
@@ -122,30 +152,14 @@ export function Forest({ clearings }: { clearings: LocalStructure[] }) {
       for (const v of o.matrix.elements) b.m.push(v);
       placed++;
     }
-    for (let i = 0; site && i < quality.trees * 0.5; i++) {
-      const a1 = r() * Math.PI * 2, d = (AREA + 190) * Math.sqrt(r()), x = Math.cos(a1) * d, z = Math.sin(a1) * d, s = 1.5 + r() * 1.9;
-      if (site.houses.some((c) => Math.hypot(c.x - x, c.z - z) < c.d * 0.62)) continue;
-      o.position.set(x, field.at(x, z), z);
-      o.rotation.set(0, r() * Math.PI * 2, 0);
-      o.scale.set(s * 1.5, s, s * 1.5);
-      o.updateMatrix();
-      const key = `brush:${Math.floor(x / chunk)}:${Math.floor(z / chunk)}`;
-      let b = buckets.get(key);
-      if (!b) buckets.set(key, (b = { kind: 'brush', m: [] }));
-      for (const v of o.matrix.elements) b.m.push(v);
-    }
-    const geo = new Map<TreeKind | 'brush', { near: BufferGeometry; far: BufferGeometry }>(kinds.map((k) => [k, { near: treeGeometry(k, true), far: treeGeometry(k, false) }]));
-    if (site) {
-      const tuft = brushGeometry();
-      geo.set('brush', { near: tuft, far: tuft });
-    }
+    const geo = new Map<TreeKind, { near: BufferGeometry; far: BufferGeometry }>(kinds.map((k) => [k, { near: treeGeometry(k, true), far: treeGeometry(k, false) }]));
     return [...buckets.values()].map(({ kind, m }) => {
       const n = m.length / 16, matrices = new InstancedBufferAttribute(new Float32Array(m), 16);
       const make = (g: 'near' | 'far') => {
-        const mesh = new InstancedMesh(geo.get(kind)![g], material, n);
+        const mesh = new InstancedMesh(geo.get(kind)![g], materials[KINDS.indexOf(kind)], n);
         mesh.instanceMatrix = matrices;
         mesh.receiveShadow = true;
-        mesh.castShadow = kind !== 'brush';
+        mesh.castShadow = true;
         mesh.computeBoundingSphere();
         return mesh;
       };
@@ -153,7 +167,7 @@ export function Forest({ clearings }: { clearings: LocalStructure[] }) {
       return { near, far, centre: near.boundingSphere!.center.clone(), radius: near.boundingSphere!.radius };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed, a, quality.trees, field, site, material, clearings.map((c) => c.id).join()]);
+  }, [seed, a, quality.trees, field, site, materials, clearings.map((c) => c.id).join()]);
 
   useEffect(
     () => () => {
@@ -163,9 +177,9 @@ export function Forest({ clearings }: { clearings: LocalStructure[] }) {
         c.near.dispose();
         c.far.dispose();
       }
-      material.dispose();
+      for (const m of materials) m.dispose();
     },
-    [chunks, material],
+    [chunks, materials],
   );
 
   const cam = useMemo(() => new Vector3(), []);

@@ -25,13 +25,15 @@ export interface Quality {
   shadowMap: number;
   flames: number;
   particles: number;
+  /** Tufts around a firefighter on foot. */
+  grass: number;
 }
 
 export const QUALITY: Record<Tier, Quality> = {
-  low: { dpr: 0.8, msaa: 0, smokeScale: 0.25, smokeSteps: 18, bloomLevels: 4, godrays: false, trees: 6000, treeNear: 240, terrainSegments: 192, shadowMap: 1024, flames: 500, particles: 1600 },
-  medium: { dpr: 1, msaa: 2, smokeScale: 0.33, smokeSteps: 26, bloomLevels: 5, godrays: true, trees: 14000, treeNear: 420, terrainSegments: 288, shadowMap: 2048, flames: 1000, particles: 3200 },
-  high: { dpr: 1.25, msaa: 4, smokeScale: 0.5, smokeSteps: 36, bloomLevels: 6, godrays: true, trees: 26000, treeNear: 700, terrainSegments: 384, shadowMap: 4096, flames: 1800, particles: 6000 },
-  ultra: { dpr: 1.75, msaa: 4, smokeScale: 0.5, smokeSteps: 56, bloomLevels: 6, godrays: true, trees: 42000, treeNear: 1100, terrainSegments: 512, shadowMap: 4096, flames: 2600, particles: 9000 },
+  low: { dpr: 0.8, msaa: 0, smokeScale: 0.25, smokeSteps: 18, bloomLevels: 4, godrays: false, trees: 6000, treeNear: 240, terrainSegments: 192, shadowMap: 1024, flames: 500, particles: 1600, grass: 2200 },
+  medium: { dpr: 1, msaa: 2, smokeScale: 0.33, smokeSteps: 26, bloomLevels: 5, godrays: true, trees: 14000, treeNear: 420, terrainSegments: 288, shadowMap: 2048, flames: 1000, particles: 3200, grass: 8000 },
+  high: { dpr: 1.25, msaa: 4, smokeScale: 0.5, smokeSteps: 36, bloomLevels: 6, godrays: true, trees: 26000, treeNear: 700, terrainSegments: 384, shadowMap: 4096, flames: 1800, particles: 6000, grass: 16000 },
+  ultra: { dpr: 1.75, msaa: 4, smokeScale: 0.5, smokeSteps: 56, bloomLevels: 6, godrays: true, trees: 42000, treeNear: 1100, terrainSegments: 512, shadowMap: 4096, flames: 2600, particles: 9000, grass: 26000 },
 };
 
 /** Live feed windows: small canvases, so resolution is cheap but geometry is not. */

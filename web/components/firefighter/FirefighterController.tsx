@@ -9,6 +9,7 @@ import { GamepadInput } from '@/lib/gamepad';
 import { HOSE_END, KITS, NOZZLE_TIP } from '@/lib/render/firefighter';
 import { Kind } from '@/lib/sim/particles';
 import { Rope } from '@/lib/sim/rope';
+import { HOME } from '@/lib/sim/structure';
 import { touchStick } from '@/lib/touchStick';
 import { useViewAudio } from '@/lib/useViewAudio';
 import { useGame, type VisionMode } from '@/store/gameStore';
@@ -20,6 +21,7 @@ import type { Civilian } from '@/components/tactical/Civilians';
 import { AIM, paintRadar, placeBeacon } from '@/components/tactical/DroneController';
 import type { LocalFire } from '@/components/tactical/useLocalPlacements';
 import { useGroundRing } from '@/components/world/GroundRing';
+import { crash } from '@/components/world/Homes';
 import { useWorld, type World } from '@/components/world/World';
 import { Hose } from './Hose';
 
@@ -32,6 +34,8 @@ const JET_RATE = 125;
 /** Without a mouse the nozzle finds the nearest flames inside this half-angle of straight ahead. */
 const ASSIST = 0.62;
 const RADAR_RANGE = 230;
+/** A wall that lands this close knocks them over. */
+const WALL_REACH = 15;
 /** Seconds of slow motion when the last fire goes out. */
 const HERO = 2.6;
 const TRUCK_SCALE = 9;
@@ -79,7 +83,7 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
       x, z, vx: 0, vz: 0, yaw, face: yaw, turn: 0, cam: new Vector3(), look: new Vector3(), started: false, trauma: 0, orbit: 0,
       aim: new Vector3(x + Math.sin(yaw) * 60, 0, z + Math.cos(yaw) * 60), muzzle: new Vector3(), hand: new Vector3(), v: new Vector3(), v2: new Vector3(),
       pressure: 1, spent: false, heat: 0, stagger: 0, jet: 0, salvo: 0, landed: 0, hot: 0, steps: 0, breath: 0, hero: 0, onFlame: 0,
-      base: {} as Record<string, number>, out: null as Set<string> | null, nextReport: 0, nextHud: 0, beat: 0, phase: '',
+      base: {} as Record<string, number>, out: null as Set<string> | null, nextReport: 0, nextHud: 0, beat: 0, phase: '', lift: 1.5, homes: '',
     };
   }, [site]);
   const rope = useMemo(() => {
@@ -160,6 +164,23 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
     };
   }, [world, rig, fires, site, civilians]);
 
+  // Houses coming down are heard, felt and, underneath one, suffered.
+  useEffect(() => {
+    for (const h of world.homes) h.onBreak = (kind, x, y, z, size) => {
+      crash(world, kind, x, y, z, size);
+      const d = Math.hypot(x - rig.x, z - rig.z), near = 1 / (1 + (d / 70) ** 2);
+      if (kind === 'glass') return audio.current?.glass(near);
+      audio.current?.collapse(kind === 'smash' ? 0.1 : size, near);
+      if (kind === 'smash' || kind === 'wall') return;
+      rig.trauma = Math.max(rig.trauma, Math.min(1, near * (0.45 + size * 0.75)));
+      pilot.rumble(near * size, 260);
+      if (kind === 'thud' && d < WALL_REACH) Object.assign(rig, { stagger: 1, vx: ((rig.x - x) / (d || 1)) * 60, vz: ((rig.z - z) / (d || 1)) * 60 });
+    };
+    return () => {
+      for (const h of world.homes) h.onBreak = () => {};
+    };
+  }, [world, rig, audio, pilot]);
+
   useFrame(({ clock }, dtRaw) => {
     const st = useGame.getState(), { blitz } = st, { sim, pool, wind } = world, time = clock.elapsedTime;
     if (!blitz) return;
@@ -195,7 +216,11 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
     rig.vx += (tx - rig.vx) * grip;
     rig.vz += (tz - rig.vz) * grip;
     let x = rig.x + rig.vx * dt, z = rig.z + rig.vz * dt;
-    for (const b of site.houses) [x, z] = outside(b, x, z, 2.6) ?? [x, z];
+    for (const h of world.homes) {
+      if (h.distance(x, z) > 60) continue;
+      h.bump(x, z, rig.vx, rig.vz);
+      [x, z] = outside(h.solid, x, z, 2.6) ?? [x, z];
+    }
     [x, z] = outside({ ...site.engine, ...ENGINE }, x, z, 2.6) ?? [x, z];
     for (const t of world.trunks) {
       const d = Math.hypot(x - t.x, z - t.z), r = t.r + 1.8;
@@ -212,10 +237,14 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
     const range = FOOT.range * stats.range, want = rig.v;
     const seen = m.leads && live ? underCursor(camera as PerspectiveCamera, m, world, want) : assisted(world, rig, range, want);
     const dx = want.x - x, dz = want.z - z, far = Math.hypot(dx, dz) || 1, keep = Math.min(Math.max(far, 9), range) / far;
+    // Up a wall, as long as the water gets that far.
+    const lift = keep < 1 ? 1.5 : Math.max(1.5, want.y - ground(want.x, want.z)), follow = ease(m.leads ? 26 : seen ? 7 : 4, dt);
     want.set(x + dx * keep, 0, z + dz * keep);
-    if (rig.started) rig.aim.lerp(want, ease(m.leads ? 26 : seen ? 7 : 4, dt));
+    if (rig.started) rig.aim.lerp(want, follow);
     else rig.aim.copy(want);
-    rig.aim.y = ground(rig.aim.x, rig.aim.z) + 1.5;
+    rig.lift += (lift - rig.lift) * follow;
+    rig.aim.y = ground(rig.aim.x, rig.aim.z) + rig.lift;
+    const target = rig.lift > 3 ? world.homes.find((h) => h.distance(rig.aim.x, rig.aim.z) < 3) : undefined;
 
     // Water.
     if (arms.current) {
@@ -233,14 +262,16 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
       rig.jet += dt * JET_RATE * Math.min(1, 0.45 + rig.pressure * 2.2);
       for (; rig.jet > 1; rig.jet--) {
         const back = Math.random() * dt, j = () => (Math.random() + Math.random() - 1) * jet * 0.03, tint = stats.foam ? 0.97 * shine : 0.8 * shine;
-        if (!pool.spawn(Kind.Drop, rig.muzzle.x + jx * back, rig.muzzle.y + jy * back, rig.muzzle.z + jz * back, jx + j() + rig.vx * 0.3, jy + j(), jz + j() + rig.vz * 0.3, 0.3 + Math.random() * 0.35, 8 + Math.random() * 0.999, tint * 0.92, tint, tint * 1.08, rig.salvo)) world.land(rig.salvo, rig.aim.x + j(), rig.aim.z + j());
+        if (!pool.spawn(Kind.Drop, rig.muzzle.x + jx * back, rig.muzzle.y + jy * back, rig.muzzle.z + jz * back, jx + j() + rig.vx * 0.3, jy + j(), jz + j() + rig.vz * 0.3, 0.3 + Math.random() * 0.35, 8 + Math.random() * 0.999, tint * 0.92, tint, tint * 1.08, rig.salvo)) world.land(rig.salvo, rig.aim.x + j(), rig.aim.z + j(), rig.aim.y, target);
         if (Math.random() < 0.3) pool.spawn(Kind.Mist, rig.muzzle.x + jx * 0.02, rig.muzzle.y + jy * 0.02, rig.muzzle.z + jz * 0.02, jx * 0.55 + j() * 2, jy * 0.55 + j(), jz * 0.55 + j() * 2, 0.7 + Math.random(), 0.5 + Math.random() * 0.5, tint * 0.92, tint, tint * 1.08, Math.random());
       }
       rig.trauma = Math.max(rig.trauma, 0.16);
     }
 
     // Heat, from flames within arm's length and a bit.
-    const near = sim.massNear(x, z, FOOT.heatRadius).mass, scorch = live ? Math.min(1.4, Math.max(0, near - 1.2) / FOOT.heatMass) : 0;
+    let near = sim.massNear(x, z, FOOT.heatRadius).mass;
+    for (const h of world.homes) near += h.fire * 7 * Math.max(0, 1 - h.distance(x, z) / FOOT.heatRadius);
+    const scorch = live ? Math.min(1.4, Math.max(0, near - 1.2) / FOOT.heatMass) : 0;
     rig.heat = scorch > 0 && rig.stagger === 0 ? rig.heat + (scorch * dt) / (FOOT.heatSeconds * stats.suit) : Math.max(0, rig.heat - dt / FOOT.coolSeconds);
     if (rig.heat >= 1) {
       Object.assign(rig, { heat: 0.35, stagger: 1, trauma: 1, vx: -Math.sin(rig.face) * 62, vz: -Math.cos(rig.face) * 62 });
@@ -270,6 +301,18 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
       rig.onFlame += ((n ? onFlame / n : 0) - rig.onFlame) * 0.5;
       st.hose(left, n * s.litresEach, onFlame * s.litresEach);
     }
+    const homes = world.homes.map((h) => h.state), now = homes.join();
+    if (now !== rig.homes) {
+      if (live && homes.some((h, i) => h === 'saved' && blitz.homes[i] === 'burning')) {
+        audio.current?.rescued();
+        pilot.rumble(0.5, 200);
+        Object.assign(rig, { pressure: 1, spent: false });
+      }
+      rig.homes = now;
+      st.setHomes(homes);
+    }
+    // The job is done: the crew behind takes care of what is still burning.
+    if (blitz.phase === 'won') for (const h of world.homes) if (h.fire > 0) h.douse(h.site.x, h.base, h.site.z, (HOME.litres * dt) / 1.2);
     const out = new Set(st.fires.filter((f) => f.extinguished).map((f) => f.id));
     for (const id of out) {
       if (!rig.out || rig.out.has(id)) continue;
@@ -310,10 +353,10 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
     flood.current?.position.set(x - Math.sin(rig.yaw + 0.7) * 13, y + 17, z - Math.cos(rig.yaw + 0.7) * 13);
 
     // Aim ring.
-    const lit = sim.massNear(rig.aim.x, rig.aim.z, 11).mass;
+    const lit = Math.max(sim.massNear(rig.aim.x, rig.aim.z, 11).mass, (target?.fire ?? 0) * 3);
     aimUniforms.uAim.value += (Math.min(1, lit / 1.6) - aimUniforms.uAim.value) * ease(12, real);
     aimUniforms.uReady.value = live ? 0.9 : 0;
-    ring.drape(rig.aim.x, rig.aim.z, 6.5, 6.5 + Math.max(0.5, camera.position.distanceTo(rig.aim) * 0.008), ground, 0.8);
+    ring.drape(rig.aim.x, rig.aim.z, 6.5, 6.5 + Math.max(0.5, camera.position.distanceTo(rig.aim) * 0.008), target ? () => rig.aim.y : ground, 0.8);
 
     // Steps and breathing.
     const step = Math.floor(p.stride / Math.PI);
@@ -323,7 +366,7 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
     rig.breath += dt * (0.7 + effort * 1.7);
     if (Math.floor(rig.breath) !== was) audio.current?.breath(Math.floor(rig.breath) % 2 === 1, effort);
 
-    view(camera as PerspectiveCamera, rig, { y, dt: real, time, site, ground, swoop: blitz.phase === 'ready' ? blitz.clock / BLITZ.countdown : 0, cinema: over || rig.hero > 0.35, cursor: m.leads && live && m.over ? m.x : 0, sprint: speed / FOOT.sprint });
+    view(camera as PerspectiveCamera, rig, { y, dt: real, time, world, site, ground, swoop: blitz.phase === 'ready' ? blitz.clock / BLITZ.countdown : 0, cinema: over || rig.hero > 0.35, cursor: m.leads && live && m.over ? m.x : 0, sprint: speed / FOOT.sprint });
     (world.uniforms.uEye.value as { set: (...v: number[]) => void }).set(x, y + 5, z, 9);
     fx.scan.set(x, y + 5, z);
     if (beacon.el) placeBeacon(beacon.el, camera as PerspectiveCamera, size, rig, sim.fronts, ground, rig.v, !live, 140, UNIT);
@@ -339,6 +382,7 @@ export function FirefighterController({ site, country, fires, civilians, setCivi
     rig.nextHud = time + 1 / 15;
     let loud = 0;
     for (const f of sim.fronts) loud = Math.max(loud, Math.min(1, f.mass / 24) / (1 + (Math.max(0, Math.hypot(f.x - x, f.z - z) - f.radius) / 60) ** 2));
+    for (const h of world.homes) loud = Math.max(loud, h.fire / (1 + (Math.max(0, h.distance(x, z)) / 60) ** 2));
     audio.current?.update({ speed: 0, load: 0, climb: 0, fire: loud, scooping: spray, onFoot: true }, !st.paused && useTelemetry.getState().sound);
     useTelemetry.getState().set({
       heading: ((Math.atan2(sin, -cos) * 180) / Math.PI + 360) % 360,
@@ -374,25 +418,29 @@ function Engine({ site, country, vision, y }: { site: FootSite; country: Country
 }
 
 function nearestFront(world: World, x: number, z: number) {
-  let best: World['sim']['fronts'][number] | null = null, dist = Infinity;
-  for (const f of world.sim.fronts) {
+  let best: { x: number; z: number; radius: number; mass: number } | null = null, dist = Infinity;
+  for (const f of [...world.sim.fronts, ...world.homes.map((h) => ({ x: h.site.x, z: h.site.z, radius: h.site.d / 2, mass: h.fire * 16 }))]) {
     const d = Math.hypot(f.x - x, f.z - z) - f.radius;
     if (f.mass > 1 && d < dist) [best, dist] = [f, d];
   }
   return best;
 }
 
-/** What the cursor points at: the ground, or the flames standing in front of it. True when it is fire. */
+/** What the cursor points at: the ground, a house, or the flames standing in front of it. True when it is fire. */
 function underCursor(camera: PerspectiveCamera, m: { x: number; y: number }, world: World, out: Vector3): boolean {
-  const { field, sim } = world, from = camera.position;
+  const { field, sim, homes } = world, from = camera.position;
   const dir = out.set(m.x, m.y, 0.5).unproject(camera).sub(from).normalize(), dx = dir.x, dy = dir.y, dz = dir.z;
   for (let t = 14; t < 260; t += 3) {
-    const x = from.x + dx * t, y = from.y + dy * t, z = from.z + dz * t, h = y - field.at(x, z), burn = h < 14 ? sim.burnAt(x, z) : 0;
+    const x = from.x + dx * t, y = from.y + dy * t, z = from.z + dz * t, h = y - field.at(x, z), burn = h < 14 ? sim.burnAt(x, z) : 0, home = homes.find((b) => b.holds(x, y, z));
+    if (home) {
+      out.set(x, y, z);
+      return home.fire > 0;
+    }
     if (h > 0 && (burn < 0.12 || h > 4 + burn * 14)) continue;
-    out.set(x, 0, z);
+    out.set(x, field.at(x, z), z);
     return burn >= 0.12;
   }
-  out.set(from.x + dx * 260, 0, from.z + dz * 260);
+  out.set(from.x + dx * 260, 0, from.z + dz * 260); // out of reach, so its height does not matter
   return false;
 }
 
@@ -407,19 +455,31 @@ function assisted(world: World, s: { x: number; z: number; yaw: number; aim: Vec
     if (off > ASSIST && d > 26) return;
     // Stays on a spot until it is out, rather than hopping between two just as good.
     const cost = d * (1 + off * 1.6) - burn * 14 + Math.min(24, Math.hypot(x - s.aim.x, z - s.aim.z)) * 0.5;
-    if (cost < best) {
+    // Water does not go through walls.
+    if (cost < best && !world.homes.some((h) => h.blocks(s.x, s.z, x, z))) {
       best = cost;
-      out.set(x, 0, z);
+      out.set(x, world.field.at(x, z), z);
     }
   });
-  if (best === Infinity) out.set(s.x + Math.sin(s.yaw) * 62, 0, s.z + Math.cos(s.yaw) * 62);
+  // A house that can still be saved counts as one big fire.
+  for (const h of world.homes) {
+    if (h.state !== 'burning') continue;
+    const [x, y, z] = h.wall(s.x, s.z), dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz), off = Math.abs(wrap(Math.atan2(dx, dz) - s.yaw));
+    if (d > range || off > ASSIST) continue;
+    const cost = d * (1 + off * 1.6) - 14 + Math.min(24, Math.hypot(x - s.aim.x, z - s.aim.z)) * 0.5;
+    if (cost < best) {
+      best = cost;
+      out.set(x, y, z);
+    }
+  }
+  if (best === Infinity) out.set(s.x + Math.sin(s.yaw) * 62, world.field.at(s.x + Math.sin(s.yaw) * 62, s.z + Math.cos(s.yaw) * 62), s.z + Math.cos(s.yaw) * 62);
   return best < Infinity;
 }
 
 interface Rig { x: number; z: number; vx: number; vz: number; yaw: number; cam: Vector3; look: Vector3; v: Vector3; started: boolean; trauma: number; orbit: number; heat: number }
 
 /** Over the shoulder; swoops down into place during the countdown, circles once the round is over, and never goes through a wall. */
-function view(camera: PerspectiveCamera, rig: Rig, o: { y: number; dt: number; time: number; site: FootSite; ground: (x: number, z: number) => number; swoop: number; cinema: boolean; cursor: number; sprint: number }) {
+function view(camera: PerspectiveCamera, rig: Rig, o: { y: number; dt: number; time: number; world: World; site: FootSite; ground: (x: number, z: number) => number; swoop: number; cinema: boolean; cursor: number; sprint: number }) {
   const { x, z, v } = rig, { y, dt, ground } = o, narrow = Math.min(1, camera.aspect), e = o.swoop * o.swoop * (3 - 2 * o.swoop);
   let back = VIEW.back + e * 95, up = VIEW.up + e * 52, side = VIEW.side * narrow * (1 - e), a = rig.yaw, fov = 60 + o.sprint * 7;
   if (o.cinema) {
@@ -430,10 +490,10 @@ function view(camera: PerspectiveCamera, rig: Rig, o: { y: number; dt: number; t
   const sin = Math.sin(a), cos = Math.cos(a), head = y + 7.5;
   // Pull in until nothing solid stands between the lens and the firefighter.
   let reach = 1;
-  const boxes = [...o.site.houses, { ...o.site.engine, ...ENGINE }];
+  const boxes = [...o.world.homes.map((h) => ({ ...h.solid, top: h.top })), { ...o.site.engine, ...ENGINE, top: ground(o.site.engine.x, o.site.engine.z) + ENGINE.h * 1.3 }];
   for (let t = 0.2; t <= 1; t += 0.1) {
     const px = x + (-sin * back - cos * side) * t, pz = z + (-cos * back + sin * side) * t, py = head + (y + up - head) * t;
-    if (boxes.some((b) => py < ground(b.x, b.z) + b.h * 1.3 && outside(b, px, pz, 1.5))) {
+    if (boxes.some((b) => py < b.top && outside(b, px, pz, 1.5))) {
       reach = Math.max(0.15, t - 0.15);
       break;
     }

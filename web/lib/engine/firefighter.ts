@@ -6,6 +6,7 @@
  */
 import type { CountryCode } from '@/lib/config/fleets';
 import type { Scenario } from '@/lib/config/scenarios';
+import { terrainHeight } from '@/lib/tactical/local';
 import type { Fire } from './fire';
 
 /** World units per metre at eye level. */
@@ -74,7 +75,7 @@ export const AREA = 205;
 /** Fire grid for the area: cells a metre and a half across. */
 export const FOOT_GRID = { n: 128, cell: 6 };
 
-export interface House { x: number; z: number; w: number; d: number; h: number; yaw: number }
+export interface House { x: number; z: number; w: number; d: number; yaw: number }
 export interface FootSite {
   seed: number;
   spread: number;
@@ -100,6 +101,21 @@ export function outside(b: { x: number; z: number; w: number; d: number; yaw: nu
   return [b.x + c * u + s * v, b.z - s * u + c * v];
 }
 
+/** The hills, with a level plot cut into them for each house and its yard. */
+export const footHeight = ({ seed, houses }: Pick<FootSite, 'seed' | 'houses'>) => {
+  const plots = houses.map((h) => ({ ...h, y: terrainHeight(h.x, h.z, seed), c: Math.cos(h.yaw), s: Math.sin(h.yaw) }));
+  return (x: number, z: number) => {
+    let y = terrainHeight(x, z, seed);
+    for (const p of plots) {
+      const dx = x - p.x, dz = z - p.z, out = Math.max(Math.abs(p.c * dx - p.s * dz) - p.w / 2, Math.abs(p.s * dx + p.c * dz) - p.d / 2);
+      if (out > 60) continue;
+      const t = Math.min(1, Math.max(0, (60 - out) / 38));
+      y += (p.y - y) * t * t * (3 - 2 * t);
+    }
+    return y;
+  };
+};
+
 /** Lays out one patch of ground. The same mission is the same patch every time, so it can be learned. */
 export function footSite(s: Scenario): FootSite {
   const { fires: count, seed, spread } = FOOT_MISSIONS[s.id];
@@ -121,7 +137,9 @@ export function footSite(s: Scenario): FootSite {
   const fires = Array.from({ length: count }, (_, i) => place(i ? 150 : 40, 44));
   const houses = Array.from({ length: 4 }, (_, i) => {
     const [x, z] = place(i < 2 ? 165 : 230, i < 2 ? 34 : 40, i < 2 ? 40 : 190);
-    return { x, z, w: 48 + r() * 14, d: 34 + r() * 8, h: 27 + r() * 6, yaw: yaw + (r() - 0.5) * 0.9 };
+    const w = 48 + r() * 14, d = 34 + r() * 8;
+    r(); // was the height; still drawn so that nothing after it moves
+    return { x, z, w, d, yaw: yaw + (r() - 0.5) * 0.9 };
   });
   const survivors = Array.from({ length: FOOT.survivors }, () => place(160, 22));
   return { seed, spread, start: { x: sx, z: sz, yaw }, engine: { x: ex, z: ez, yaw: yaw - 0.5 }, fires, houses, survivors };

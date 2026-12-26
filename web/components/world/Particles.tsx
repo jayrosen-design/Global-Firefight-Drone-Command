@@ -11,6 +11,7 @@ const VERT = /* glsl */ `
 attribute vec4 iPos;   // xyz, size
 attribute vec4 iVel;   // xyz, age 0..1
 attribute vec4 iCol;   // rgb, kind
+uniform vec4 uEye;     // w > 0: seen by someone on foot, a few metres away
 varying vec2 vUv;
 varying vec4 vCol;
 varying float vAge;
@@ -31,12 +32,18 @@ void main() {
   if (stretchy == 0.0) { along = vec2(0.0, position.y * 2.0 * iPos.w); side = vec2(position.x * 2.0 * iPos.w, 0.0); }
   // Embers never shrink below a pixel or two, or the far front loses its sparkle.
   if (iCol.w > 2.5 && iCol.w < 3.5) { float s = max(1.0, -mv.z * 0.0011 / iPos.w); along *= s; side *= s; }
+  // Close up, water is many thin threads and an ember is a dot.
+  if (uEye.w > 0.0) {
+    if (iCol.w < 0.5) side *= 0.5;
+    else if (iCol.w > 2.5 && iCol.w < 3.5) { along *= 0.62; side *= 0.5; }
+  }
   mv.xy += along + side;
   vWp = iPos.xyz;
   gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */ `
 ${WORLD_PARS}
+uniform vec4 uEye;
 varying vec2 vUv;
 varying vec4 vCol;
 varying float vAge;
@@ -47,12 +54,13 @@ void main() {
   if (r2 > 1.0) discard;
   float soft = 1.0 - r2;
   float k = vCol.w;
+  bool foot = uEye.w > 0.0;
   if (uVision > 1.5) discard;
   vec3 sunlit = uSunCol * 0.13 + uZenith * 0.45 + uHaze * 0.4;
   if (k > 2.5 && k < 3.5) {
     float cool = 1.0 - vAge;
     float tw = 0.6 + 0.4 * sin(uTime * 22.0 + vSeed * 60.0);
-    vec3 c = mix(vec3(1.0, 0.10, 0.01), vec3(5.5, 1.9, 0.35), cool * cool) * tw * soft * 2.2;
+    vec3 c = mix(vec3(1.0, 0.10, 0.01), vec3(5.5, 1.9, 0.35), cool * cool) * tw * soft * (foot ? 0.9 : 2.2);
     gl_FragColor = vec4(uVision > 0.5 ? vec3(2.0) * soft * cool : c, 0.0);
     return;
   }
@@ -62,6 +70,10 @@ void main() {
     float rip = texture2D(uNoise, vec2(vUv.x * 0.22, vUv.y * 0.07) + vSeed * 9.0).b * 0.7 + texture2D(uNoise, vUv * 0.3 + vSeed * 4.0).r * 0.3;
     a = smoothstep(0.35, 0.85, soft * 0.8 + (rip - 0.4) * 1.5) * mix(0.9, 0.45, smoothstep(0.0, 0.16, vAge));
     c *= sunlit * (0.6 + 0.9 * vSeed) * (0.75 + 0.5 * rip);
+    if (foot) {
+      a = smoothstep(0.38, 0.95, soft * 0.6 + (rip - 0.4) * 2.0) * mix(0.6, 0.3, smoothstep(0.0, 0.2, vAge));
+      c *= 0.7 + 1.3 * smoothstep(0.5, 0.72, rip) * vSeed;
+    }
     if (uVision > 0.5) c = vec3(0.01);
   } else if (k > 4.5) {
     a = soft * 0.6 * (1.0 - vAge);
@@ -70,6 +82,8 @@ void main() {
     float n = texture2D(uNoise, vUv * 0.13 + vSeed * 5.0 + vec2(0.0, -vAge * 0.12)).g * 0.6 + texture2D(uNoise, vUv * 0.3 + vSeed).r * 0.4;
     a = soft * soft * smoothstep(0.25, 0.8, n + soft * 0.4) * smoothstep(0.0, 0.12, vAge) * (1.0 - vAge);
     float strength = k > 3.5 ? 0.34 : k > 1.5 ? 0.6 : 0.24;
+    // Wisps rather than cotton balls.
+    if (foot) a = soft * smoothstep(0.52, 0.95, n + soft * 0.28) * smoothstep(0.0, 0.12, vAge) * (1.0 - vAge) * 1.15;
     a *= strength;
     c *= sunlit * (0.7 + 0.4 * vUv.y * 0.5 + 0.3);
     if (k > 1.5 && k < 2.5) c += vec3(1.0, 0.34, 0.08) * textureLod(uBurn, gridUv(vWp.xz), 2.0).r * 1.5;

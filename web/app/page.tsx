@@ -254,7 +254,7 @@ export default function LandingPage() {
         <article className="lp-chapter">
           <div className="lp-chapter__media">
             {[
-              ['22-firefighter-blitz.webp', 'Hose on the flames, clock running'],
+              ['22-firefighter-blitz.webp', 'Hose on a burning house, clock running'],
               ['21-firefighter-select.webp', 'Six firefighters, seven fires'],
             ].map(([src, alt]) => (
               <figure key={src} className="lp-clip">
@@ -272,6 +272,7 @@ export default function LandingPage() {
               <li>Brazil’s firefighter runs fastest, the USA’s puts out the most water, China’s reaches furthest and Germany’s stands the most heat.</li>
               <li>The line <b>runs out of pressure</b> after eight seconds. Let go for a moment and it builds up again.</li>
               <li>Get close, but not too close: an <b>overheated</b> suit costs you five seconds.</li>
+              <li>Houses burn, <b>cave in and collapse</b>. Put one out before its roof goes and it is worth 1,000 points.</li>
               <li>Put out the next fire quickly for a <b>combo</b>, and run to <b>green smoke</b> to save a survivor.</li>
             </ul>
             <div className="lp-cta lp-cta--md"><Link href={FIREFIGHTER_PATH} className="lp-btn lp-btn--play">PLAY FIREFIGHTER BLITZ</Link></div>

@@ -7,6 +7,7 @@ import { FLEETS, SUPPRESSANT_EFFECTIVENESS, type CountryCode } from '@/lib/confi
 import type { Scenario } from '@/lib/config/scenarios';
 import { createDrone, nextSortie, type DroneUnit } from './DroneUnit';
 import type { Fire } from './fire';
+import type { HomeState } from '@/lib/sim/structure';
 import { FOOT_MISSIONS } from './firefighter';
 import { siteSeed, toLand, toLocal } from '@/lib/tactical/local';
 
@@ -27,7 +28,7 @@ export const BLITZ = {
   survivorSeconds: 5,
   rescueHeight: 110,
   maxCombo: 5,
-  points: { fireOut: 1000, survivor: 500, secondLeft: 100 },
+  points: { fireOut: 1000, survivor: 500, home: 1000, secondLeft: 100 },
 } as const;
 
 /** Share of a drop the tank must hold before it can let go: one, less rounding. */
@@ -88,6 +89,8 @@ export interface BlitzRun {
   chainLeft: number;
   bestCombo: number;
   rescued: number;
+  /** On foot: how each house in the area is doing. */
+  homes: HomeState[];
   medal: Medal;
   /** This run beat the saved score for the mission. */
   record: boolean;

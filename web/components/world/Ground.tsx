@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo } from 'react';
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshLambertMaterial, RGFormat, UnsignedByteType } from 'three';
+import { footHeight } from '@/lib/engine/firefighter';
 import { forestDensity, terrainHeight, WATER_LEVEL } from '@/lib/tactical/local';
 import { patchWorldMaterial } from '@/lib/render/glsl';
 import { useWorld } from './World';
@@ -16,7 +17,7 @@ const FOOT_CELLS = 40;
  * One continuous mesh from the drone's feet to the horizon: even spacing across
  * the arena, then geometrically growing cells, so there are no seams or LOD pops.
  */
-function buildTerrain(seed: number, segments: number, footStep: number): BufferGeometry {
+function buildTerrain(height: (x: number, z: number) => number, segments: number, footStep: number): BufferGeometry {
   const n = segments + 1, innerShare = footStep ? (FOOT_CELLS * 2) / segments : 0.76, inner = footStep ? FOOT_CELLS * footStep : INNER;
   const axis = Float32Array.from({ length: n }, (_, i) => {
     const t = (i / segments) * 2 - 1, a = Math.abs(t), s = Math.sign(t);
@@ -28,7 +29,7 @@ function buildTerrain(seed: number, segments: number, footStep: number): BufferG
   for (let j = 0, o = 0; j < n; j++)
     for (let i = 0; i < n; i++, o += 3) {
       pos[o] = axis[i];
-      pos[o + 1] = terrainHeight(axis[i], axis[j], seed);
+      pos[o + 1] = height(axis[i], axis[j]);
       pos[o + 2] = axis[j];
     }
   const idx = new Uint32Array(segments * segments * 6);
@@ -105,8 +106,8 @@ heat = 0.07 + 0.10 * fine * near + 0.05 * (1.0 - woods);
 
 export function Ground() {
   const world = useWorld();
-  const { seed, atmosphere: a, quality } = world, footStep = world.site ? world.field.step : 0;
-  const geometry = useMemo(() => buildTerrain(seed, quality.terrainSegments, footStep), [seed, quality.terrainSegments, footStep]);
+  const { seed, atmosphere: a, quality, site, field } = world;
+  const geometry = useMemo(() => buildTerrain(site ? footHeight(site) : (x, z) => terrainHeight(x, z, seed), quality.terrainSegments, site ? field.step : 0), [seed, site, field, quality.terrainSegments]);
   const land = useMemo(() => landTexture(seed), [seed]);
   const material = useMemo(
     () =>

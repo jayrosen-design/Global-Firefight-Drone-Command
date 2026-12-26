@@ -32,6 +32,7 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 ${WORLD_PARS}
+uniform vec4 uEye;
 varying vec2 vUv;
 varying vec2 vF;
 varying vec3 vWp;
@@ -52,6 +53,8 @@ void main() {
   vec3 c = mix(vec3(0.55, 0.030, 0.003), vec3(2.0, 0.34, 0.022), smoothstep(0.04, 0.38, temp));
   c = mix(c, vec3(4.6, 1.55, 0.20), smoothstep(0.36, 0.74, temp));
   c = mix(c, vec3(6.0, 3.6, 1.1), smoothstep(0.80, 1.0, temp));
+  // Seen from the ground there are ten in a row behind each other: redder, thinner, so they do not add up to white.
+  if (uEye.w > 0.0) { c *= vec3(0.50, 0.36, 0.26); a *= 0.55 + 0.4 * temp; }
   if (uVision > 1.5) { gl_FragColor = vec4(a * 0.5, 0.0, 0.0, a * 0.5); return; }
   if (uVision > 0.5) { gl_FragColor = vec4(vec3(mix(0.7, 6.5, temp * temp)) * a, a * 0.75); return; }   // hottest at the root, so each tongue still reads
   vec3 v = vWp - cameraPosition;
@@ -101,10 +104,15 @@ export function Flames({ fires }: { fires: LocalFire[] }) {
     last.v = sim.version;
     const p = pos.array as Float32Array, d = dat.array as Float32Array;
     let n = 0;
+    // Houses first: a tongue at every window and rafter that burns.
+    for (const { tongues: t, tongueCount } of world.homes) for (let k = 0; k < tongueCount && n < cap; k++, n++) {
+      p.set(t.subarray(k * 6, k * 6 + 4), n * 4);
+      d[n * 2] = t[k * 6 + 5]; d[n * 2 + 1] = t[k * 6 + 4];
+    }
     // Fewer flames per cell when a big front would overflow the budget.
     let cells = 0;
     sim.forEachBurning(() => cells++);
-    const per = Math.max(1, Math.min(3, Math.floor(cap / Math.max(1, cells))));
+    const per = Math.max(1, Math.min(3, Math.floor((cap - n) / Math.max(1, cells))));
     sim.forEachBurning((x, z, b, cell) => {
       for (let k = 0; k < per && n < cap; k++) {
         const h1 = hash(cell * 3 + k * 17), h2 = hash(cell * 5 + k * 31 + 7), h3 = hash(cell * 11 + k * 13 + 3);

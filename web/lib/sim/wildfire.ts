@@ -323,6 +323,19 @@ export class WildfireSim {
     return hit;
   }
 
+  /** Paints a burning building onto the GPU map only, so the ground around it lights up and stays black; the grid itself never burns there. */
+  scorch(b: { x: number; z: number; w: number; d: number; yaw: number }, burn: number, char: number) {
+    const { n, cell, tex } = this, span = Math.ceil(Math.hypot(b.w, b.d) / 2 / cell), c = Math.cos(b.yaw), s = Math.sin(b.yaw), k0 = Math.floor((b.x + this.half) / cell), j0 = Math.floor((b.z + this.half) / cell);
+    for (let j = Math.max(0, j0 - span); j <= Math.min(n - 1, j0 + span); j++) {
+      for (let k = Math.max(0, k0 - span); k <= Math.min(n - 1, k0 + span); k++) {
+        const dx = this.cx(k) - b.x, dz = this.cx(j) - b.z, i = j * n + k;
+        if (this.stock[i] > 0 || Math.abs(c * dx - s * dz) > b.w / 2 || Math.abs(s * dx + c * dz) > b.d / 2) continue;
+        tex[i * 4] = burn * 210;
+        tex[i * 4 + 1] = Math.max(tex[i * 4 + 1], char * 255);
+      }
+    }
+  }
+
   /** Bilinear burn intensity. */
   burnAt(x: number, z: number): number {
     const { n, cell, burn } = this;

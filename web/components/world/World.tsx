@@ -9,7 +9,9 @@ import { HeightField } from '@/lib/sim/heightfield';
 import { Kind, ParticlePool } from '@/lib/sim/particles';
 import { WildfireSim, type FireSource, type StainKind } from '@/lib/sim/wildfire';
 import { ARENA, forestDensity, riverDistance, RIVER_HALF_WIDTH, terrainHeight } from '@/lib/tactical/local';
-import { AREA, FOOT, FOOT_GRID, type FootSite } from '@/lib/engine/firefighter';
+import { AREA, FOOT, FOOT_GRID, footHeight, outside, UNIT, type FootSite } from '@/lib/engine/firefighter';
+import { housePlan } from '@/lib/render/house';
+import { HOME, Structure } from '@/lib/sim/structure';
 import { atmosphereFor, type Atmosphere } from '@/lib/render/atmospheres';
 import { noiseTexture2D } from '@/lib/render/noise';
 import type { Quality } from '@/lib/render/quality';
@@ -52,6 +54,8 @@ export interface World {
   windDir: [number, number];
   /** The patch of ground a firefighter is working on foot; null from the air. */
   site: FootSite | null;
+  /** The houses on it, which burn and fall down. */
+  homes: Structure[];
   /** Tree trunks around it, to bump into. Filled in by the forest. */
   trunks: { x: number; z: number; r: number }[];
   /** Speed of time in this view: 1, or less while a fire going out plays in slow motion. */
@@ -59,8 +63,8 @@ export interface World {
   /** Drops in the air, by id. */
   salvos: Map<number, Salvo>;
   releaseSalvo: (s: Omit<Salvo, 'pending' | 'landed' | 'hot' | 'x' | 'z'> & { count: number }) => number;
-  /** Lands one droplet of a salvo and reports the salvo once its last one is down. Returns the burn it hit, 0–1. */
-  land: (id: number, x: number, z: number) => number;
+  /** Lands one droplet of a salvo, on the ground or on a house, and reports the salvo once its last one is down. Returns the burn it hit, 0–1. */
+  land: (id: number, x: number, z: number, y?: number, home?: Structure) => number;
   /** 0…1 heat of the convection column above a point. */
   columnHeat: (x: number, z: number, agl: number) => number;
 }
@@ -79,13 +83,13 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
   const atmosphere = atmosphereFor(opts.scenarioId);
   const a = ((opts.windDeg + 180) * Math.PI) / 180; // direction the wind blows toward
   const windDir: [number, number] = [Math.sin(a), -Math.cos(a)];
-  const field = real ? new HeightField(3100, 97, opts.realHeight) : new HeightField(ARENA + 300, 513, (x, z) => terrainHeight(x, z, seed)).fill();
+  const field = real ? new HeightField(3100, 97, opts.realHeight) : new HeightField(ARENA + 300, 513, site ? footHeight(site) : (x, z) => terrainHeight(x, z, seed)).fill();
   const grid = site ? FOOT_GRID : { n: opts.grid, cell: opts.grid >= 512 ? 12 : 14 };
   const pads = opts.structures;
   const fuel = (x: number, z: number) => {
     for (const p of pads) if (Math.hypot(x - p.x, z - p.z) < 78) return 0; // defensible space around protected sites
     if (real) return 0.75;
-    if (site) return Math.hypot(x, z) > AREA || site.houses.some((h) => Math.hypot(x - h.x, z - h.z) < h.d * 0.75) ? 0 : 0.6 + 0.4 * forestDensity(x, z, seed);
+    if (site) return Math.hypot(x, z) > AREA || site.houses.some((h) => outside(h, x, z, 4)) ? 0 : 0.6 + 0.4 * forestDensity(x, z, seed);
     if (Math.abs(riverDistance(x, z, seed)) < RIVER_HALF_WIDTH + 34) return 0;
     return 0.42 + 0.58 * forestDensity(x, z, seed);
   };
@@ -113,6 +117,8 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
     uWind: { value: wind },
     uEye: { value: new Vector4() },
   };
+  const homes = site ? site.houses.map((h, i) => new Structure(h, housePlan(opts.scenarioId!, h.w / UNIT, h.d / UNIT, seed + i * 31), UNIT, (x, z) => field.at(x, z), seed + i, Math.round(quality.flames * 0.085))) : [];
+  if (site) kindle(homes, site);
   const salvos = new Map<number, Salvo>();
   let salvoSeq = 0;
   return {
@@ -129,6 +135,7 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
     wind,
     windDir,
     site,
+    homes,
     trunks: [],
     pace: 1,
     salvos,
@@ -136,10 +143,10 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
       salvos.set(++salvoSeq, { ...s, pending: count, landed: 0, hot: 0, x: 0, z: 0 });
       return salvoSeq;
     },
-    land: (id, x, z) => {
+    land: (id, x, z, y, home) => {
       const s = salvos.get(id);
       if (!s) return 0;
-      const hit = sim.deposit(x, z, s.litresEach, s.kind);
+      const hit = home ? home.douse(x, y!, z, s.litresEach) : sim.deposit(x, z, s.litresEach, s.kind);
       s.landed++;
       s.pending--;
       s.x += x;
@@ -163,9 +170,30 @@ function createWorld(opts: { seed: number; real: boolean; realHeight: (x: number
   };
 }
 
+/** Every round opens with one house already alight: of the two inside the area, the one closest to a fire. */
+function kindle(homes: Structure[], { fires }: FootSite) {
+  const [first] = homes.slice(0, 2).flatMap((home) => fires.map(([x, z]) => ({ home, x, z, d: home.distance(x, z) }))).sort((a, b) => a.d - b.d);
+  first.home.ignite(first.x, first.z, HOME.headStart);
+}
+
+/** How much wildfire each house is up against, and a scorched, glowing footprint in the fire map under one that burns. */
+function threaten({ sim, homes }: World, near: { mass: number; x: number; z: number; d: number }[]) {
+  homes.forEach((h, i) => {
+    Object.assign(near[i], { mass: 0, d: Infinity });
+    if (h.state !== 'intact') sim.scorch(h.site, h.fire, h.fire > 0.3 || h.state === 'lost' ? 1 : 0.4);
+  });
+  sim.forEachBurning((x, z, burn) => homes.forEach((h, i) => {
+    const d = h.state === 'intact' ? h.distance(x, z) : Infinity, n = near[i];
+    if (d > HOME.exposure) return;
+    n.mass += burn;
+    if (d < n.d) Object.assign(n, { x, z, d });
+  }));
+}
+
 /** Runs the shared simulation: fire spread, particles, wind and the uniforms every shader reads. */
 function WorldRuntime({ world, fires, vision, live }: { world: World; fires: LocalFire[]; vision: VisionMode; live: boolean }) {
   const sources = useMemo<FireSource[]>(() => [], []);
+  const near = useMemo(() => world.homes.map(() => ({ mass: 0, x: 0, z: 0, d: 0 })), [world]);
   useFrame(({ clock }, dtRaw) => {
     const dt = Math.min(dtRaw, 0.1) * world.pace;
     const { uniforms: u, sim, field, pool, salvos, wind, windDir, real } = world;
@@ -186,6 +214,8 @@ function WorldRuntime({ world, fires, vision, live }: { world: World; fires: Loc
     }
     const before = sim.version;
     if (running || before === 0) sim.update(dt, sources, windDir);
+    if (sim.version !== before) threaten(world, near);
+    if (running) world.homes.forEach((h, i) => h.update(dt, near[i]));
     if (sim.version !== before) (u.uBurn.value as DataTexture).needsUpdate = true;
 
     const fronts = u.uFronts.value as Vector4[];
@@ -196,11 +226,13 @@ function WorldRuntime({ world, fires, vision, live }: { world: World; fires: Loc
     }
 
     if (!running) return;
-    pool.update(dt, clock.elapsedTime, wind.x, wind.y, (x, z) => field.at(x, z), (x, y, z, id) => {
+    const struck = (x: number, y: number, z: number) => world.homes.find((h) => h.holds(x, y, z));
+    pool.update(dt, clock.elapsedTime, wind.x, wind.y, (x, z, y) => (world.homes.length && struck(x, y, z) ? y : field.at(x, z)), (x, y, z, id) => {
       const s = salvos.get(id);
       if (!s) return;
       // A jet bursts where it hits and soaks everything around.
-      const a = Math.random() * 6.283, r = s.jet ? FOOT.splash * Math.sqrt(Math.random()) : 0, hit = world.land(id, x + Math.cos(a) * r, z + Math.sin(a) * r);
+      const home = s.jet ? struck(x, y, z) : undefined;
+      const a = Math.random() * 6.283, r = s.jet && !home ? FOOT.splash * Math.sqrt(Math.random()) : 0, hit = world.land(id, x + Math.cos(a) * r, z + Math.sin(a) * r, y, home);
       if (s.jet) {
         if (hit > 0.12 && Math.random() < 0.12) pool.spawn(Kind.Steam, x, y + 2, z, (Math.random() - 0.5) * 6, 8 + Math.random() * 8, (Math.random() - 0.5) * 6, 1.6 + Math.random() * 2.4, 0.8 + Math.random() * 1.1, 0.82, 0.8, 0.78, Math.random());
         else if (Math.random() < 0.3) pool.spawn(Kind.Spray, x, y + 0.4, z, (Math.random() - 0.5) * 16, 5 + Math.random() * 9, (Math.random() - 0.5) * 16, 0.1 + Math.random() * 0.22, 0.4 + Math.random() * 0.4, 0.9, 0.95, 1, 0);
@@ -239,8 +271,10 @@ export function WorldProvider({ seed, scenarioId, quality, fires, structures, vi
   useLayoutEffect(() => {
     if (!world.sim.version) return;
     world.sim.reset();
+    for (const h of world.homes) h.reset();
+    if (site) kindle(world.homes, site);
     world.salvos.clear();
-  }, [world, round]);
+  }, [world, site, round]);
   // On the clock, a fire that is out should look out: nothing left to waste a drop on.
   world.sim.fade = round ? 2.5 : 0.55;
   return (

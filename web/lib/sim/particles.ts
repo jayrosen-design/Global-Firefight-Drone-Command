@@ -76,8 +76,8 @@ export class ParticlePool {
     this.data[i] = this.data[j];
   }
 
-  /** `ground` must be cheap (HeightField); `onLand` fires once per suppressant particle that reaches it. */
-  update(dt: number, time: number, windX: number, windZ: number, ground: (x: number, z: number) => number, onLand: (x: number, y: number, z: number, salvo: number) => void) {
+  /** `ground` must be cheap (HeightField), and may answer with `y` itself for something solid in the way; `onLand` fires once per suppressant particle that reaches it. */
+  update(dt: number, time: number, windX: number, windZ: number, ground: (x: number, z: number, y: number) => number, onLand: (x: number, y: number, z: number, salvo: number) => void) {
     const { pos, vel, col, age, life, data } = this;
     for (let i = this.count - 1; i >= 0; i--) {
       const o = i * 4;
@@ -131,8 +131,10 @@ export class ParticlePool {
       const nx = x + vx * dt, ny = y + vy * dt, nz = z + vz * dt;
       vel[o] = vx; vel[o + 1] = vy; vel[o + 2] = vz;
       pos[o] = nx; pos[o + 1] = ny; pos[o + 2] = nz;
-      if (kind === Kind.Drop && ny <= ground(nx, nz)) {
-        onLand(nx, ground(nx, nz), nz, data[i]);
+      if (kind !== Kind.Drop) continue;
+      const floor = ground(nx, nz, ny);
+      if (ny <= floor) {
+        onLand(nx, floor, nz, data[i]);
         this.remove(i);
       }
     }

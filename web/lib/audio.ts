@@ -166,6 +166,17 @@ export class FlightAudio {
     this.tone('sawtooth', 880, 440, 0.13, 0.3, 0.28);
     this.burst('highpass', 1200, 3400, 0.3, 0.9, 0.04);
   }
+  /** Timber and masonry coming down: `size` 0–1, `near` 0–1. */
+  collapse(size: number, near: number) {
+    this.tone('sine', 74, 24, near * (0.25 + size * 0.5), 0, 0.5 + size * 1.1);
+    this.burst('lowpass', 900, 60, near * (0.3 + size * 0.6), 0.7 + size * 1.9, 0.03);
+    this.burst('bandpass', 2400, 260, near * (0.12 + size * 0.22), 0.25 + size * 0.6, 0.005);
+  }
+  /** A window blowing out. */
+  glass(near: number) {
+    this.burst('highpass', 3600, 8200, near * 0.3, 0.34, 0.004);
+    for (let i = 0; i < 3; i++) this.tone('triangle', 2600 + Math.random() * 2600, 2200, near * 0.05, 0.03 + Math.random() * 0.16, 0.12);
+  }
   /** The line has run out of pressure. */
   spent() {
     this.burst('bandpass', 1800, 240, 0.3, 0.5);

@@ -55,17 +55,19 @@ through real key presses and steps the game on a virtual clock, so slow software
 | --- | --- |
 | ![Drone Blitz select screen with a 3D drone on a lit pad](web/docs/screenshots/15-blitz-select.webp) | ![Drone Blitz in flight with a countdown clock](web/docs/screenshots/16-blitz-flight.webp) |
 
-| Firefighter Blitz: pick a firefighter and a fire | Firefighter Blitz: hose on the flames |
+| Firefighter Blitz: pick a firefighter and a fire | Firefighter Blitz: save the house |
 | --- | --- |
-| ![Firefighter Blitz select screen with a 3D firefighter on a lit pad](web/docs/screenshots/21-firefighter-select.webp) | ![A firefighter spraying a wall of flames under an orange sky](web/docs/screenshots/22-firefighter-blitz.webp) |
+| ![Firefighter Blitz select screen with a 3D firefighter on a lit pad](web/docs/screenshots/21-firefighter-select.webp) | ![A firefighter hosing a burning wooden house with a porch](web/docs/screenshots/22-firefighter-blitz.webp) |
 
-![Firefighter Blitz at night: a firefighter in red facing a burning field](web/docs/screenshots/24-firefighter-night.webp)
+| Firefighter Blitz: too late, the roof is going | Firefighter Blitz at night |
+| --- | --- |
+| ![The same house burnt down to its rafters and wall studs, flames all through it](web/docs/screenshots/25-house-collapse.webp) | ![A firefighter in red hosing a burning timber house at night](web/docs/screenshots/24-firefighter-night.webp) |
 
 On a phone, upright or sideways:
 
 | Globe | Drone view | Drone Blitz | Firefighter Blitz |
 | --- | --- | --- | --- |
-| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/17-phone-blitz.webp" alt="Picking a drone for Drone Blitz on a phone" width="200"> | <img src="web/docs/screenshots/23-phone-firefighter.webp" alt="Spraying a fire on a phone with a running stick and a SPRAY button" width="200"> |
+| <img src="web/docs/screenshots/12-phone-globe.webp" alt="Globe on a phone with a fire selected" width="200"> | <img src="web/docs/screenshots/13-phone-drone.webp" alt="Flying on a phone with an on-screen stick and DROP button" width="200"> | <img src="web/docs/screenshots/17-phone-blitz.webp" alt="Picking a drone for Drone Blitz on a phone" width="200"> | <img src="web/docs/screenshots/23-phone-firefighter.webp" alt="Hosing a burning house on a phone with a running stick and a SPRAY button" width="200"> |
 
 <img src="web/docs/screenshots/14-phone-drone-sideways.webp" alt="Flying on a phone held sideways" width="560">
 
@@ -255,11 +257,18 @@ seven fires, and put out every fire in a patch of land about 100 m across in 45 
   stumble back and lose 5 seconds.
 - **Six different firefighters.** Speed, water, reach and heat suit differ per nation: Brazil runs fastest, the USA sprays the most, China reaches
   furthest, Germany stands the most heat. Canada and Brazil spray foam.
+- **Houses burn down.** Each round opens with one alight, and a wildfire close by sets others off. Flames work through the cladding, blow the
+  windows out and eat the roof until it caves in, about 20 seconds after it catches; the walls follow within another 20 and leave a smoking
+  heap. Put a house out before the roof goes for 1,000 points and full pressure. Stand under a falling wall and it knocks you down. The row of
+  house icons under the clock shows how each one is doing. Losing them costs no more than the points.
 - **Fires spread freely** with the wind and fuel, so where you start matters.
 - **Score.** Points for water on flame, 1,000 a fire × combo (the next fire within 10 seconds, up to ×5), 500 a survivor and 100 for each second
   left. Two survivors wait by green smoke; run up to one for 5 more seconds. Medals work as in Drone Blitz, and bests are kept apart from it.
-- The rules and all the numbers are in `web/lib/engine/firefighter.ts`. The clocks were tuned with a scripted player that uses keyboard events: a
+- The rules and all the numbers are in `web/lib/engine/firefighter.ts`, and for burning houses `HOME` in `web/lib/sim/structure.ts`. The clocks were tuned with a scripted player that uses keyboard events: a
   slow one scrapes through the first four missions at best and runs out of time on the last three, a sharp one wins them all, mostly with silver or gold.
+- A house is 500 to 1,100 separate parts (studs, cladding, rafters, roofing, windows), drawn in one call and moved by a small rigid-body solver,
+  so the house you see standing is the one that falls down. Each mission has its own style: half-timber in Saxony, weatherboard in Paradise,
+  brick with an iron roof for Black Summer, and so on.
 - The ground is always the built-in terrain: streamed map tiles are too coarse to stand on.
 
 #### Graphics and sound
@@ -274,6 +283,7 @@ lowers internal resolution (to 70% at most) and after that the tier itself whene
 | Smoke: resolution, samples per ray | ¼, 18 | ⅓, 26 | ½, 36 | ½, 56 |
 | Trees | 6,000 | 14,000 | 26,000 | 42,000 |
 | Particles | 1,600 | 3,200 | 6,000 | 9,000 |
+| Grass tufts, on foot only | 2,200 | 8,000 | 16,000 | 26,000 |
 | Light shafts | – | ✓ | ✓ | ✓ |
 
 Rotors, wind, fire and cues are synthesised in the browser with Web Audio (`lib/audio.ts`); there are no sound files. `M` mutes.
@@ -359,7 +369,7 @@ flowchart TB
       FLC["config/fleets.ts<br/>FLEETS[6] · DroneSpec · CarrierSpec · costs · abilities"]
       SCC["config/scenarios.ts<br/>SCENARIOS[7] · objectives · fires · wind · budget"]
       TAC["tactical/local.ts · tactical/noise.ts<br/>toLocal (tangent plane, 0.12 compression) · terrainHeight (fBm) · river"]
-      SIM["sim/wildfire.ts · sim/flight.ts · sim/particles.ts<br/>fire-spread automaton · multirotor flight · drop ballistics<br/>pure TypeScript, no three.js"]
+      SIM["sim/wildfire.ts · sim/flight.ts · sim/particles.ts · sim/structure.ts<br/>fire-spread automaton · multirotor flight · drop ballistics<br/>burning, collapsing houses<br/>pure TypeScript, no three.js"]
     end
 
     subgraph RENDER["Rendering — Three.js r170 via React Three Fiber"]
@@ -380,7 +390,7 @@ flowchart TB
         TSC["TacticalScene.tsx · TacticalWorld.tsx<br/>terrain provider: real tiles or procedural"]
         FFS["components/firefighter<br/>FirefighterScene · FirefighterController · Hose<br/>the same world at eye level, procedural terrain"]
         WLD["World.tsx<br/>owns wildfire, wind, ground heights, particles<br/>and the uniforms every shader reads"]
-        ENV["Environment.tsx<br/>Sky · Ground · Water · Forest · Settlement<br/>Flames · Smoke (raymarched) · Particles"]
+        ENV["Environment.tsx<br/>Sky · Ground · Water · Forest · Settlement<br/>Flames · Smoke (raymarched) · Particles<br/>on foot: Homes (breakable houses) · Grass"]
         DCT["DroneController.tsx<br/>flight · cameras · aim ring · drops · refill · rescue<br/>radar · fire marker · slow motion · sound"]
         PIPE["render/Pipeline.tsx<br/>HDR pipeline + quality governor"]
       end
@@ -840,14 +850,16 @@ lib/engine/               Fire model, DroneUnit, CarrierVehicle, economics (ledg
 store/gameStore.ts        Zustand store: simulation tick, dispatch, suppression, scoring
 components/globe/         God Eye globe adapter: Globe, TileBasemap, instanced FireLayer shader,
                           EonetBeacons, Carriers, Drones, Trajectories, CameraRig
-lib/sim/                  Wildfire automaton, flight model, particle pool and drop ballistics, cached ground heights
-lib/render/               Quality tiers, shared passes and GLSL, atmospheres per campaign, trees, vehicle models
+lib/sim/                  Wildfire automaton, flight model, particle pool and drop ballistics, cached ground heights;
+                          structure.ts burns a house down and lets it fall apart
+lib/render/               Quality tiers, shared passes and GLSL, atmospheres per campaign, trees, vehicle models;
+                          house.ts builds the seven house styles, houseShader.ts paints and chars them
 lib/audio.ts              Synthesised rotor, wind, fire and cue sounds
 lib/gamepad.ts            Game controller sticks, buttons and rumble
 lib/breakpoints.ts        Which screens get the phone layout, the touch controls and the low-window layout
 lib/device.ts             The same two questions for components, and tips reworded for touch
 lib/touchStick.ts         On-screen stick position, written by the HUD and read by the flight loop
-components/world/         The burning world: ground, forest, water, sky, town, flames, smoke, particles
+components/world/         The burning world: ground, forest, water, sky, town, flames, smoke, particles; on foot also Homes and Grass
 components/render/        HDR pipelines for the drone view and the globe, and the quality governor
 components/tactical/      Drone view: scene, terrain provider, survivors, player DroneController
 components/models/        Drone & 6x6 carrier meshes per nation

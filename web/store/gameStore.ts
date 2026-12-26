@@ -10,6 +10,7 @@ import { haversineKm, type LatLon } from '@/lib/geo/wgs84';
 import { applyDrop, BALANCE, createScenarioFires, fireFromHotspot, stepFire, type Fire } from '@/lib/engine/fire';
 import { createCarrier, stepCarrier, type CarrierVehicle } from '@/lib/engine/CarrierVehicle';
 import { batteryDrainPerSec, createDrone, droneRangeKm, nextSortie, progressRate, type DroneUnit } from '@/lib/engine/DroneUnit';
+import type { HomeState } from '@/lib/sim/structure';
 import { bestKey, BLITZ, blitzFires, blitzMission, blitzSortie, comboOf, medalFor, saveBest, type BlitzRole, type BlitzRun } from '@/lib/engine/blitz';
 import { FOOT, footFires } from '@/lib/engine/firefighter';
 import { emptyLedger, fmtUSD, totalSuppressionCost, type Ledger } from '@/lib/engine/economics';
@@ -120,6 +121,8 @@ interface GameState {
   scoreDrop: (mw: number, streak: number) => void;
   /** Firefighter Blitz, several times a second: the share of each fire left, and the water used since last time. */
   hose: (left: Record<string, number>, sprayed: number, onFlame: number) => void;
+  /** On foot: a house caught fire, was saved or fell. Putting one out scores. */
+  setHomes: (homes: HomeState[]) => void;
   /** Firefighter Blitz: the suit has had enough. Costs time. */
   overheat: () => void;
   select: (s: Selection) => void;
@@ -340,7 +343,7 @@ export const useGame = create<GameState>((set, get) => ({
     const fires = foot ? footFires(s) : blitzFires(s), drones = foot ? [] : blitzSortie(country, s, fires[0].id);
     set({
       mode: 'tactical',
-      blitz: { id, role, country, missionId, phase: 'ready', clock: BLITZ.countdown, limit, score: 0, out: 0, drops: 0, hits: 0, chain: 0, chainLeft: 0, bestCombo: 1, rescued: 0, medal: 0, record: false },
+      blitz: { id, role, country, missionId, phase: 'ready', clock: BLITZ.countdown, limit, score: 0, out: 0, drops: 0, hits: 0, chain: 0, chainLeft: 0, bestCombo: 1, rescued: 0, homes: [], medal: 0, record: false },
       scenario: s,
       fires,
       drones,
@@ -366,6 +369,12 @@ export const useGame = create<GameState>((set, get) => ({
         blitz: { ...b, drops: b.drops + sprayed, hits: b.hits + onFlame, score: b.score + Math.round(onFlame * FOOT.pointsPerLitre) },
       }
       : {})),
+  setHomes: (homes) =>
+    set(({ blitz: b }) => {
+      if (!b) return {};
+      const saved = b.phase === 'live' ? homes.filter((h, i) => h === 'saved' && b.homes[i] === 'burning').length : 0;
+      return { blitz: { ...b, homes, score: b.score + saved * BLITZ.points.home } };
+    }),
   overheat: () => set(({ blitz: b }) => (b?.phase === 'live' ? { blitz: { ...b, clock: b.clock - FOOT.overheatPenalty, chain: 0, chainLeft: 0 } } : {})),
 
   select: (selection) => set({ selection, placingCarrier: null, moveArmed: false }),

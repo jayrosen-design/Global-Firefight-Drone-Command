@@ -5,6 +5,7 @@ import { beacon, useTelemetry } from '@/store/telemetryStore';
 import { FLEETS } from '@/lib/config/fleets';
 import { BLITZ, BLITZ_MISSIONS, BLITZ_ORDER, comboOf, FULL_LOAD, goldSeconds, type BlitzRole, type BlitzRun } from '@/lib/engine/blitz';
 import { FOOT, HOSE_CREW } from '@/lib/engine/firefighter';
+import type { HomeState } from '@/lib/sim/structure';
 import { useCompact, useTouch } from '@/lib/device';
 import { Graphics, Pips, Radar, toggleSound } from '@/components/hud/TacticalHUD';
 import { FullscreenButton, Sheet } from '@/components/hud/Sheet';
@@ -59,6 +60,7 @@ export function BlitzHUD() {
           <div className="bzh__fires" role="img" aria-label={`${left} of ${fires.length} fires burning`}>
             {fires.map((f) => <Flame key={f.id} level={f.extinguished ? 0 : Math.min(1, f.frp / f.initialFrp)} />)}
           </div>
+          {foot && phase !== 'ready' && <div className="bzh__homes" role="img" aria-label={`${standing(run)} of ${run.homes.length} houses standing`}>{run.homes.map((h, i) => <Home key={i} state={h} />)}</div>}
         </div>
         <button className="round pointer-events-auto" onClick={togglePause} disabled={phase !== 'live'} aria-label="Pause">❚❚</button>
       </header>
@@ -81,6 +83,8 @@ export function BlitzHUD() {
           </div>
           <div className="bzh__go">GO!</div>
           {run.out > 0 && <div key={`o${run.out}`} className="toast">FIRE OUT · {left} LEFT<span className="toast__sub">{words.out}</span></div>}
+          {count(run, 'saved') > 0 && <div key={`s${count(run, 'saved')}`} className="toast toast--home">HOUSE SAVED · +{BLITZ.points.home.toLocaleString()}<span className="toast__sub">{words.out}</span></div>}
+          {count(run, 'lost') > 0 && <div key={`l${count(run, 'lost')}`} className="toast toast--home toast--lost">HOUSE LOST</div>}
         </>
       )}
       {touch && !over && foot && <FootControls armed={!empty} onTarget={t.aim > 0.35} hint={run.drops < 600} />}
@@ -133,6 +137,17 @@ function Flame({ level }: { level: number }) {
   );
 }
 
+const count = (run: BlitzRun, state: HomeState) => run.homes.filter((h) => h === state).length;
+const standing = (run: BlitzRun) => run.homes.length - count(run, 'lost');
+/** One house: white and whole, orange while it burns, green once saved, a stump when it is gone. */
+function Home({ state }: { state: HomeState }) {
+  return (
+    <svg viewBox="0 0 26 22" className={`is-${state}`} aria-hidden>
+      <path d={state === 'lost' ? 'M4 21v-7l3 2 2-4 3 5 4-2 2 3 4-1v4Z' : 'M13 1 1 11h3v10h7v-6h4v6h7V11h3Z'} />
+    </svg>
+  );
+}
+
 function Drop({ points, quality, combo }: { points: number; quality: number; combo: number }) {
   if (points <= 0) return <div className="hit hit--miss">MISSED</div>;
   return <div className={`hit ${quality > 0.8 ? 'hit--best' : ''}`}><b>+{points.toLocaleString()}</b><span>{quality > 0.8 ? 'DIRECT HIT' : quality > 0.45 ? 'SOLID HIT' : 'EDGE OF THE FIRE'}</span>{combo > 1 && <em>COMBO ×{combo}</em>}</div>;
@@ -147,7 +162,8 @@ function Ready({ run, fires, touch, loading }: { run: BlitzRun; fires: number; t
       <b key={Math.ceil((run.clock / BLITZ.countdown) * 3)}>{loading ? '…' : Math.ceil((run.clock / BLITZ.countdown) * 3)}</b>
       {foot && <small>{touch ? 'Left thumb runs. Hold SPRAY with your right, slide it to turn.' : <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run · <kbd>SHIFT</kbd> sprint · mouse aims · hold the button or <kbd>SPACE</kbd> to spray</>}</small>}
       {!foot && <small>{touch ? 'Left thumb steers, push far for boost. Right thumb drops.' : <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly · <kbd>SHIFT</kbd> boost · <kbd>Q</kbd><kbd>E</kbd> down / up · <kbd>SPACE</kbd> drop</>}</small>}
-      <small>{foot ? 'Run' : 'Fly'} {foot ? 'to the' : 'through'} green smoke to save a survivor: +{BLITZ.survivorSeconds} seconds</small>
+      {foot && <small>{touch ? 'Save the burning house' : 'Put out a burning house before it falls'}: +{BLITZ.points.home.toLocaleString()}</small>}
+      <small>{!foot ? 'Fly through green smoke to save a survivor' : touch ? 'Green smoke, survivor' : 'Run to the green smoke to save a survivor'}: +{BLITZ.survivorSeconds} seconds</small>
     </div>
   );
 }
@@ -192,11 +208,12 @@ function Result({ run, fires }: { run: BlitzRun; fires: number }) {
             : run.medal === 3 ? `Gold. Can another ${words.noun} do it faster?`
             : `${MEDALS[run.medal]}. Finish in ${clockText(gold)} for gold.`}
         </p>
-        <dl className="bzr__stats">
+        <dl className={`bzr__stats ${run.homes.length ? 'bzr__stats--foot' : ''}`}>
           <div><dt>FIRES OUT</dt><dd>{run.out}/{fires}</dd></div>
           <div><dt>TIME</dt><dd>{clockText(used)}</dd></div>
           <div><dt>ON TARGET</dt><dd>{run.drops ? Math.round((run.hits / run.drops) * 100) : 0}%</dd></div>
           <div><dt>BEST COMBO</dt><dd>×{run.bestCombo}</dd></div>
+          {run.homes.length > 0 && <div><dt>HOUSES</dt><dd>{standing(run)}/{run.homes.length}</dd></div>}
         </dl>
         <div className="bzr__actions">
           <button className="bz__fly" onClick={startBlitz}>{won ? words.again : 'TRY AGAIN'} <kbd>R</kbd></button>

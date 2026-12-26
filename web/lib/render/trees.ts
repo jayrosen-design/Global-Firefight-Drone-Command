@@ -56,19 +56,6 @@ class Builder {
   }
 }
 
-/** A knee-high tuft of dry grass, for when the camera is on the ground. Burns like foliage. */
-export function brushGeometry(): BufferGeometry {
-  const b = new Builder();
-  for (let i = 0; i < 9; i++) {
-    const a = i * 2.4, r = 0.05 + 0.3 * ((i * 0.37) % 1), lean = 0.12 + 0.34 * ((i * 0.61) % 1), h = 0.6 + 0.4 * ((i * 0.83) % 1), w = 0.075;
-    const c = Math.cos(a), s = Math.sin(a), at = (out: number, y: number, side: number) => [c * out - s * side, y, s * out + c * side];
-    const up = [c * 0.3, 0.95, s * 0.3];
-    b.quad(at(r, -0.1, -w), at(r, -0.1, w), at(r + lean * 0.45, h * 0.62, w * 0.75), at(r + lean * 0.45, h * 0.62, -w * 0.75), up, up, up, up, 1, [0.7, 1.7]);
-    b.quad(at(r + lean * 0.45, h * 0.62, -w * 0.75), at(r + lean * 0.45, h * 0.62, w * 0.75), at(r + lean, h, w * 0.1), at(r + lean, h, -w * 0.1), up, up, up, up, 1, [1.7, 2.3]);
-  }
-  return b.build();
-}
-
 /** `near` is the full mesh, `far` a handful of triangles with the same silhouette. */
 export function treeGeometry(kind: TreeKind, near: boolean): BufferGeometry {
   const b = new Builder();
